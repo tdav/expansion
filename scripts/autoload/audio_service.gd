@@ -18,6 +18,7 @@ const MUSIC: Dictionary[StringName, AudioStreamOggVorbis] = {
 }
 const CROSSFADE_SEC: float = 1.5
 const SFX_VOICES: int = 8
+const EXIT_DRAIN_MSEC: int = 100  # время аудиопотоку отпустить остановленные потоки при выходе
 
 var sfx_players: Array[AudioStreamPlayer] = []
 var next_voice: int = 0
@@ -48,6 +49,16 @@ func _ready() -> void:
 	Events.game_over.connect(_on_game_over)
 	Events.ui_click.connect(play_sfx.bind(&"click"))
 	Events.deny.connect(play_sfx.bind(&"deny"))
+
+
+## Выход из игры: без остановки играющие потоки остаются занятыми («resources still in use»).
+func _exit_tree() -> void:
+	if fade != null:
+		fade.kill()
+	for player: AudioStreamPlayer in sfx_players + [music_player, idle_music_player]:
+		player.stop()
+		player.stream = null
+	OS.delay_msec(EXIT_DRAIN_MSEC)
 
 
 ## Имена: "select","send","capture","lose","deny","victory","defeat","click"

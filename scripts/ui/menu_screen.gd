@@ -4,6 +4,8 @@ class_name MenuScreen extends Control
 ## в footer последней — тогда она крайняя справа, «Назад» слева от неё.
 ## Экран работает и как сцена, и как окно поверх игры (add_child из паузы): тогда «Назад» закрывает его.
 
+const FADE_TIME := 0.2  # с, проявление экранов и окон
+
 var title: String = ""
 ## Создаются в _ready: главное меню каркас не использует.
 var body: VBoxContainer
@@ -47,6 +49,9 @@ func _ready() -> void:
 	column.add_child(footer)
 	button(footer, "Назад", back).grab_focus()
 	build()
+	# Появление экрана: проявляется только содержимое, фон не мигает
+	margin.modulate.a = 0.0
+	create_tween().tween_property(margin, "modulate:a", 1.0, FADE_TIME)
 
 
 ## Содержимое экрана; переопределяется наследником.

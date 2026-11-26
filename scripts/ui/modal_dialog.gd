@@ -50,6 +50,8 @@ func _init(message: String, confirm_text: String) -> void:
 ## Фокус на «Отмене»: случайный Enter не подтверждает действие.
 func _ready() -> void:
 	cancel_button.grab_focus()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, MenuScreen.FADE_TIME)
 
 
 func _unhandled_input(event: InputEvent) -> void:

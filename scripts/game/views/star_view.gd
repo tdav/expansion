@@ -6,6 +6,9 @@ const GLOW_SCALE := 2.5  # половина квада свечения в ра�
 const GLOW_SHADER := preload("res://assets/shaders/star_glow.gdshader")
 const BODY_COLOR := Color(0.035, 0.047, 0.09, 0.94)
 const FLASH_TIME := 0.3
+const FLASH_MIX := 0.75  # сквозь вспышку виден переход к цвету нового владельца
+const BLINK_TIME := 0.6  # три мигания числа при отказе
+const HOVER_TIME := 0.12
 
 var star: StarState
 var palette: Palette
@@ -19,6 +22,11 @@ var hovered: bool = false
 var flash_color: Color = Color.WHITE
 var flash_left: float = 0.0
 var pulse: float = 0.0
+var blink_left: float = 0.0
+var hover_mix: float = 0.0  # 0..1, плавное появление обводки наведения
+var shown_owner: int = -1
+var old_color: Color = Color.WHITE
+var shift_left: float = 0.0  # остаток перехода цвета после смены владельца
 var glow: MeshInstance2D = MeshInstance2D.new()
 var glow_material: ShaderMaterial = ShaderMaterial.new()
 
@@ -44,23 +52,45 @@ func refresh() -> void:
 	position = star.pos
 	var radius := RADII[star.size]
 	(glow.mesh as QuadMesh).size = Vector2.ONE * radius * GLOW_SCALE * 2.0
+	if shown_owner != star.owner:
+		if shown_owner != -1:
+			old_color = palette.color_of(shown_owner)
+			shift_left = FLASH_TIME
+			set_process(true)
+		shown_owner = star.owner
 	var flash_mix := flash_left / FLASH_TIME
-	glow_material.set_shader_parameter("glow_color", palette.color_of(star.owner).lerp(flash_color, flash_mix))
+	glow_material.set_shader_parameter("glow_color", body_color())
 	var base := 0.45 if star.owner == 0 else 1.0
-	glow_material.set_shader_parameter("intensity", base + flash_mix * 1.2 + (0.35 if hovered or selected else 0.0))
+	glow_material.set_shader_parameter("intensity", base + flash_mix * 1.2 + (0.6 if hovered else (0.35 if selected else 0.0)))
 	glow_material.set_shader_parameter("body_ratio", 1.0 / GLOW_SCALE)
+	queue_redraw()
+
+
+## Цвет владельца с учётом перехода после захвата и вспышки.
+func body_color() -> Color:
+	return palette.color_of(star.owner).lerp(old_color, shift_left / FLASH_TIME) \
+			.lerp(flash_color, flash_left / FLASH_TIME * FLASH_MIX)
+
+
+## Отказ (не хватает кораблей): число мигает красным.
+func blink_number() -> void:
+	blink_left = BLINK_TIME
+	set_process(true)
 	queue_redraw()
 
 
 func set_selected(on: bool) -> void:
 	selected = on
 	pulse = 0.0
-	set_process(selected or flash_left > 0.0)
+	set_process(true)
 	refresh()
 
 
 func set_hovered(on: bool) -> void:
 	hovered = on
+	if not on:
+		hover_mix = 0.0
+	set_process(true)
 	refresh()
 
 
@@ -73,10 +103,15 @@ func flash(color: Color) -> void:
 
 func _process(delta: float) -> void:
 	pulse += delta
-	if flash_left > 0.0:
+	blink_left = maxf(blink_left - delta, 0.0)
+	if hovered:
+		hover_mix = minf(hover_mix + delta / HOVER_TIME, 1.0)
+	if flash_left > 0.0 or shift_left > 0.0:
 		flash_left = maxf(flash_left - delta, 0.0)
+		shift_left = maxf(shift_left - delta, 0.0)
 		refresh()
-	set_process(selected or flash_left > 0.0)
+	set_process(selected or flash_left > 0.0 or shift_left > 0.0 or blink_left > 0.0 \
+			or (hovered and hover_mix < 1.0))
 	queue_redraw()
 
 
@@ -84,7 +119,7 @@ func _draw() -> void:
 	if star == null:
 		return
 	var radius := RADII[star.size]
-	var color := palette.color_of(star.owner).lerp(flash_color, flash_left / FLASH_TIME)
+	var color := body_color()
 	var style := Skins.params(skin)
 
 	# Внешний контур и внутренняя фигура. Только сплошные линии.
@@ -124,8 +159,11 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([top + Vector2(-9.0, 6.0), top, top + Vector2(9.0, 6.0)]),
 					color.lightened(0.5), 2.5, true)
 
+	# Наведение: яркая сплошная обводка с широким ореолом, «садится» на звезду.
 	if hovered:
-		draw_circle(Vector2.ZERO, radius + 6.0, Color(1.0, 1.0, 1.0, 0.55), false, 1.5, true)
+		var reach := radius + 8.0 + (1.0 - hover_mix) * 10.0
+		draw_circle(Vector2.ZERO, reach + 2.0, Color(color.lightened(0.4), 0.28 * hover_mix), false, 11.0, true)
+		draw_circle(Vector2.ZERO, reach, Color(color.lightened(0.75), hover_mix), false, 3.0, true)
 
 	# Выделение: пульсирующее кольцо и четыре засечки.
 	if selected:
@@ -144,6 +182,8 @@ func _draw() -> void:
 	var text_size := palette.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 	var baseline := Vector2(-text_size.x / 2.0, font_size * 0.36)
 	draw_string_outline(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, 6, BODY_COLOR)
-	draw_string(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, Color.WHITE)
+	var red := blink_left > 0.0 and int((BLINK_TIME - blink_left) / (BLINK_TIME / 6.0)) % 2 == 0
+	draw_string(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
+			Game.LOSS_COLOR if red else Color.WHITE)
 	if palette.colorblind:
 		palette.draw_mark(self, star.owner, Vector2(0.0, radius * 0.52), radius * 0.15)
