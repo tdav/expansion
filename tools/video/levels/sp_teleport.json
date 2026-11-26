@@ -1,0 +1,18 @@
+{
+	"id": "video_sp_teleport",
+	"name": "Телепорт",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [220, 620], "size": "L", "owner": 1, "ships": 80},
+		{"id": 1, "pos": [500, 620], "size": "M", "owner": 1, "ships": 40, "kind": "teleport", "pair": 2},
+		{"id": 2, "pos": [1100, 220], "size": "M", "owner": 0, "ships": 10, "kind": "teleport", "pair": 1},
+		{"id": 3, "pos": [1400, 220], "size": "M", "owner": 0, "ships": 8},
+		{"id": 4, "pos": [1420, 620], "size": "L", "owner": 2, "ships": 80},
+		{"id": 5, "pos": [850, 220], "size": "M", "owner": 1, "ships": 50}
+	],
+	"lanes": [[0, 1], [0, 5], [5, 2], [2, 3], [3, 4]],
+	"anomalies": [],
+	"challenges": {}
+}

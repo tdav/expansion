@@ -1,0 +1,19 @@
+{
+	"id": "video_sp_hover",
+	"name": "Особые звёзды",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [180, 400], "size": "L", "owner": 1, "ships": 60},
+		{"id": 1, "pos": [500, 230], "size": "M", "owner": 0, "ships": 15, "kind": "pulsar"},
+		{"id": 2, "pos": [500, 580], "size": "M", "owner": 0, "ships": 10, "kind": "trap"},
+		{"id": 3, "pos": [820, 230], "size": "M", "owner": 0, "ships": 10, "kind": "teleport", "pair": 4},
+		{"id": 4, "pos": [1120, 580], "size": "M", "owner": 0, "ships": 10, "kind": "teleport", "pair": 3},
+		{"id": 5, "pos": [1120, 230], "size": "M", "owner": 0, "ships": 10, "kind": "blocker"},
+		{"id": 6, "pos": [1430, 400], "size": "XL", "owner": 2, "ships": 200}
+	],
+	"lanes": [[0, 1], [0, 2], [1, 3], [2, 3], [3, 5], [2, 4], [4, 6], [5, 6]],
+	"anomalies": [],
+	"challenges": {}
+}

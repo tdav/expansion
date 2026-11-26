@@ -1,0 +1,18 @@
+{
+	"id": "video_waypoint",
+	"name": "Снабжение",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [230, 240], "size": "L", "owner": 1, "ships": 30},
+		{"id": 1, "pos": [230, 580], "size": "L", "owner": 1, "ships": 30},
+		{"id": 2, "pos": [620, 410], "size": "M", "owner": 1, "ships": 20},
+		{"id": 3, "pos": [960, 410], "size": "M", "owner": 1, "ships": 15},
+		{"id": 4, "pos": [1380, 410], "size": "XL", "owner": 2, "ships": 180},
+		{"id": 5, "pos": [620, 660], "size": "S", "owner": 1, "ships": 50}
+	],
+	"lanes": [[0, 2], [1, 2], [2, 3], [3, 4], [1, 5]],
+	"anomalies": [],
+	"challenges": {}
+}
