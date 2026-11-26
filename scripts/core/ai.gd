@@ -1,0 +1,221 @@
+class_name AI extends RefCounted
+## Утилитарный ИИ одного игрока (mydocs/tasks.md §B.4 с поправкой на граф маршрутов).
+## Раз в тик: атака лучшей достижимой цели -> (Hard) атака с двух звёзд -> апгрейды ->
+## подкрепление фронта из тыла. Состояние партии не меняет, кроме prod_bonus у Hard.
+
+## tick — с игрового времени, margin — запас над защитой, reserve — доля лимита звезды.
+const PARAMS := {
+	PlayerState.Difficulty.EASY: {"tick": 2.0, "margin": 0.4, "reserve": 0.3, "upgrades": false, "sees_fleets": false, "pairs": false},
+	PlayerState.Difficulty.NORMAL: {"tick": 1.0, "margin": 0.2, "reserve": 0.15, "upgrades": true, "sees_fleets": true, "pairs": false},
+	PlayerState.Difficulty.HARD: {"tick": 0.5, "margin": 0.1, "reserve": 0.1, "upgrades": true, "sees_fleets": true, "pairs": true},
+}
+const HARD_PROD_BONUS := 1.1
+const LEADER_MULT := 1.5
+const MIN_REINFORCE := 5  # меньше не гоняем: мелкие флоты только засоряют карту
+const JITTER := 0.1  # разброс оценки целей, чтобы одинаковые боты играли по-разному
+
+var player_id: int
+var difficulty: PlayerState.Difficulty
+var aggression: float
+var params: Dictionary
+var rng := RandomNumberGenerator.new()
+var timer: float
+
+
+@warning_ignore("shadowed_global_identifier")
+func _init(player: int, level: PlayerState.Difficulty, aggro: float, seed: int) -> void:
+	player_id = player
+	difficulty = level
+	aggression = aggro
+	params = PARAMS[level]
+	rng.seed = seed
+	timer = rng.randf() * float(params["tick"])  # боты не думают в один кадр
+
+
+## dt — игровое время. Команды надо применять по порядку: они рассчитаны друг за другом.
+func think(sim: Sim, dt: float) -> Array[Dictionary]:
+	var commands: Array[Dictionary] = []
+	var bonuses: Dictionary = {}
+	for player: PlayerState in sim.players:
+		if player.id == player_id and difficulty == PlayerState.Difficulty.HARD:
+			player.prod_bonus = HARD_PROD_BONUS
+		bonuses[player.id] = player.prod_bonus
+	var tick: float = params["tick"]
+	timer += dt
+	if timer < tick or sim.is_over:
+		return commands
+	timer = fmod(timer, tick)
+
+	var by_id: Dictionary = {}
+	var strength: Dictionary = {}  # id врага -> корабли на звёздах
+	for star: StarState in sim.stars:
+		by_id[star.id] = star
+		if star.owner != 0 and star.owner != player_id:
+			strength[star.owner] = float(strength.get(star.owner, 0.0)) + star.ships
+	var leader := 0
+	for id: int in strength:
+		if leader == 0 or strength[id] > strength[leader]:
+			leader = id
+
+	var mine_in: Dictionary = {}  # id звезды -> мои корабли в пути
+	var enemy_in: Dictionary = {}  # к моей звезде — атака, к чужой — подкрепление владельца
+	if params["sees_fleets"]:
+		for fleet: FleetState in sim.fleets:
+			var dst := fleet.path[fleet.path.size() - 1]
+			var owner: int = (by_id[dst] as StarState).owner
+			if fleet.owner == player_id:
+				mine_in[dst] = int(mine_in.get(dst, 0)) + fleet.count
+			elif owner == player_id or owner == fleet.owner:
+				enemy_in[dst] = int(enemy_in.get(dst, 0)) + fleet.count
+
+	var own: Array[StarState] = []
+	var fronts: Array[StarState] = []
+	var targets: Dictionary = {}  # чужие звёзды рядом с моими: остальные недостижимы
+	var available: Dictionary = {}  # сколько кораблей звезда может отдать сверх резерва
+	var ships: Dictionary = {}  # корабли звезды с учётом уже отданных команд
+	for star: StarState in sim.stars:
+		if star.owner != player_id:
+			continue
+		own.append(star)
+		var is_front := false
+		for next: int in sim.graph.neighbors(star.id):
+			if (by_id[next] as StarState).owner != player_id:
+				targets[next] = by_id[next]
+				is_front = true
+		if is_front:
+			fronts.append(star)
+		var threat := maxf(float(enemy_in.get(star.id, 0)) / Balance.shield_mult(star) - float(mine_in.get(star.id, 0)), 0.0)
+		available[star.id] = maxi(floori(star.ships - float(params["reserve"]) * Balance.cap(star) - threat), 0)
+		ships[star.id] = star.ships
+	own.sort_custom(func(a: StarState, b: StarState) -> bool: return available[a.id] > available[b.id])
+
+	var noise: Dictionary = {}
+	for id: int in targets:
+		noise[id] = 1.0 + rng.randf() * JITTER
+
+	# 1. Атака одной звездой: лучшая по ценности цель, на которую хватает кораблей
+	for source: StarState in own:
+		var best: StarState = null
+		var best_score := 0.0
+		for id: int in targets:
+			var target: StarState = targets[id]
+			# сначала дешёвая оценка по прямой (путь не короче), потом путь по графу
+			var need := _need(target, source.pos.distance_to(target.pos), bonuses, mine_in, enemy_in)
+			if need < 1 or need > available[source.id]:
+				continue
+			var path := sim.path_for(player_id, source.id, id)
+			if path.is_empty():
+				continue
+			var length := _length(path, by_id)
+			need = _need(target, length, bonuses, mine_in, enemy_in)
+			if need > available[source.id]:
+				continue
+			var value: float = Balance.PROD[target.size] / (target.ships * Balance.shield_mult(target) + 10.0)
+			var score: float = value / (length + 100.0) * float(noise[id])
+			if target.owner != 0:
+				score *= 0.5 + aggression
+				if target.owner == leader:
+					score *= LEADER_MULT
+			if score > best_score:
+				best = target
+				best_score = score
+		if best != null:
+			_send(commands, source.id, best.id, available[source.id], ships, available, mine_in)
+
+	# 2. Цель, непосильную одной звезде, берут вместе: у Hard — две самые сильные,
+	# у всех — полные звёзды (они не производят, и без общего удара партия замирает)
+	for id: int in targets:
+		var target: StarState = targets[id]
+		var reach: Array[int] = []  # по убыванию запаса
+		var full: Array[int] = []
+		var lengths: Dictionary = {}
+		for source: StarState in own:
+			if available[source.id] < 1:
+				continue
+			var path := sim.path_for(player_id, source.id, id)
+			if path.is_empty():
+				continue
+			reach.append(source.id)
+			lengths[source.id] = _length(path, by_id)
+			if source.ships >= Balance.cap(source):
+				full.append(source.id)
+		var squads: Array[Array] = [full]
+		if params["pairs"]:
+			squads.push_front(reach.slice(0, 2))
+		for squad: Array in squads:
+			if squad.size() < 2:
+				continue
+			var total := 0
+			var longest := 0.0
+			for source_id: int in squad:
+				total += int(available[source_id])
+				longest = maxf(longest, lengths[source_id])
+			var need := _need(target, longest, bonuses, mine_in, enemy_in)
+			if need >= 1 and need <= total:
+				for source_id: int in squad:
+					_send(commands, source_id, id, available[source_id], ships, available, mine_in)
+				break
+
+	# 3. Апгрейды: тыл — производство, фронт под угрозой — щит
+	if params["upgrades"]:
+		for star: StarState in own:
+			var kind := StarState.Upgrade.PROD
+			if fronts.has(star):
+				var threatened := enemy_in.has(star.id)
+				for next: int in sim.graph.neighbors(star.id):
+					var other: StarState = by_id[next]
+					if other.owner != 0 and other.owner != player_id and other.ships > ships[star.id]:
+						threatened = true
+				if not threatened:
+					continue
+				kind = StarState.Upgrade.SHIELD
+			if star.upgrade != StarState.Upgrade.NONE and star.upgrade != kind:
+				continue
+			var level := star.upgrade_level + 1 if star.upgrade == kind else 1
+			if level >= Balance.UPGRADE_COST.size() or available[star.id] < Balance.UPGRADE_COST[level]:
+				continue
+			commands.append({"t": "up", "p": player_id, "s": star.id, "k": int(kind)})
+			ships[star.id] -= Balance.UPGRADE_COST[level]
+			available[star.id] -= Balance.UPGRADE_COST[level]
+
+	# 4. Тыл шлёт излишек на ближний и самый слабый фронт
+	for source: StarState in own:
+		if fronts.has(source) or available[source.id] < MIN_REINFORCE:
+			continue
+		var best := -1
+		var best_score := 0.0
+		for front: StarState in fronts:
+			var path := sim.path_for(player_id, source.id, front.id)
+			if path.is_empty():
+				continue
+			var score := 1.0 / ((_length(path, by_id) + 100.0) * (float(ships[front.id]) + float(mine_in.get(front.id, 0)) + 10.0))
+			if score > best_score:
+				best = front.id
+				best_score = score
+		if best != -1:
+			_send(commands, source.id, best, available[source.id], ships, available, mine_in)
+	return commands
+
+
+## Сколько кораблей слать, чтобы взять звезду, пролетев distance px; < 1 — уже летит достаточно.
+func _need(target: StarState, distance: float, bonuses: Dictionary, mine_in: Dictionary, enemy_in: Dictionary) -> int:
+	var produced := Balance.production(target, bonuses.get(target.owner, 1.0)) * distance / Balance.FLEET_SPEED
+	var defenders := maxf(target.ships, minf(target.ships + produced, Balance.cap(target))) + float(enemy_in.get(target.id, 0))
+	var wanted := floori(defenders * Balance.shield_mult(target) * (1.0 + float(params["margin"]))) + 1
+	return wanted - int(mine_in.get(target.id, 0))
+
+
+func _length(path: PackedInt32Array, by_id: Dictionary) -> float:
+	var length := 0.0
+	for i: int in range(1, path.size()):
+		length += (by_id[path[i - 1]] as StarState).pos.distance_to((by_id[path[i]] as StarState).pos)
+	return length
+
+
+## pct подобран так, чтобы floori(ships * pct) в Sim дал ровно count.
+func _send(commands: Array[Dictionary], src: int, dst: int, count: int, ships: Dictionary, available: Dictionary, mine_in: Dictionary) -> void:
+	var pct := minf((count + 0.5) / float(ships[src]), 1.0)
+	commands.append({"t": "send", "p": player_id, "src": [src], "dst": dst, "pct": pct})
+	ships[src] -= count
+	available[src] -= count
+	mine_in[dst] = int(mine_in.get(dst, 0)) + count
