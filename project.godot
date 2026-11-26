@@ -1,0 +1,35 @@
+config_version=5
+
+[application]
+
+config/name="Expansion"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[autoload]
+
+Events="*res://scripts/autoload/events.gd"
+SaveService="*res://scripts/autoload/save_service.gd"
+SettingsService="*res://scripts/autoload/settings_service.gd"
+AudioService="*res://scripts/autoload/audio_service.gd"
+SceneRouter="*res://scripts/autoload/scene_router.gd"
+
+[debug]
+
+gdscript/warnings/untyped_declaration=2
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg", "res://addons/godot_omni/plugin.cfg", "res://addons/gut/plugin.cfg")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

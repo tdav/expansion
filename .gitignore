@@ -2,3 +2,7 @@
 .claude/process.md
 CLAUDE.local.md
 mydocs/intro.mp4
+.godot/
+build/
+server/**/bin/
+server/**/obj/
