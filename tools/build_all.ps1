@@ -73,7 +73,7 @@ func _initialize() -> void:
 	var campaign := 0
 	if DirAccess.dir_exists_absolute("res://data/levels/campaign"):
 		for file: String in DirAccess.get_files_at("res://data/levels/campaign"):
-			if file.get_extension() == "json":
+			if file.get_extension() == "json" and LevelIO.load_file("res://data/levels/campaign".path_join(file))["ok"]:
 				campaign += 1
 	var leaked: PackedStringArray = []
 	for dir: String in ["docs", "mydocs", "tests", "tools", "server", "addons/gut", "addons/godot_ai", "addons/godot_omni"]:
@@ -81,7 +81,7 @@ func _initialize() -> void:
 			leaked.append(dir)
 	print("PACK main=%s duel=%s tutorial=%s random_stars=%d campaign=%d leaked=%s" % [
 		main, duel["ok"], tutorial["ok"], random.stars.size(), campaign, ",".join(leaked)])
-	var good: bool = duel["ok"] and tutorial["ok"] and random.stars.size() > 0 and leaked.is_empty()
+	var good: bool = duel["ok"] and tutorial["ok"] and random.stars.size() > 0 and campaign == 30 and leaked.is_empty()
 	print("PACK OK" if good else "PACK FAIL")
 	quit(0 if good else 1)
 '@
