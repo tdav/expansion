@@ -83,6 +83,9 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	fleet_layer.palette = palette
 	world.add_child(fleet_layer)
 	fleet_layer.bind(sim)
+	var anomaly_view := AnomalyView.new()
+	anomaly_view.bind(sim, palette)
+	world.add_child(anomaly_view)
 	for star: StarState in sim.stars:
 		var view := StarView.new()
 		world.add_child(view)

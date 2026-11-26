@@ -14,7 +14,8 @@ class_name Sim extends RefCounted
 ## apply_command не проверяет, что отправитель — это игрок p: это дело сетевого слоя.
 ##
 ## Снимок: {"v":1,"t":elapsed,"stars":[StarState.to_dict()],"fleets":[FleetState.to_dict()],
-##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n} — ключи moves строковые (JSON).
+##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()]}
+## — ключи moves строковые (JSON).
 ## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
 ## граф, game_speed и paused в снимок не входят.
 
@@ -26,6 +27,7 @@ var stars: Array[StarState] = []
 var fleets: Array[FleetState] = []
 var players: Array[PlayerState] = []
 var graph: StarGraph = StarGraph.new()
+var anomalies: Array[Anomaly] = []
 var game_speed: float = 1.0
 var paused: bool = false
 var elapsed: float = 0.0
@@ -45,6 +47,7 @@ static func from_level(level: LevelData) -> Sim:
 		sim.players.append(PlayerState.from_dict(player.to_dict()))
 	for lane: Vector2i in level.lanes:
 		sim.graph.add_lane(lane.x, lane.y)
+	sim.anomalies = Anomaly.from_level(level)
 	return sim
 
 
@@ -205,6 +208,7 @@ func to_snapshot() -> Dictionary:
 		"players": players.map(func(p: PlayerState) -> Dictionary: return p.to_dict()),
 		"moves": moves_out,
 		"next_fleet_id": next_fleet_id,
+		"anomalies": anomalies.map(func(a: Anomaly) -> Dictionary: return a.to_dict()),
 	}
 
 
@@ -231,6 +235,9 @@ func apply_snapshot(s: Dictionary) -> void:
 	for key: String in s["moves"]:
 		moves[key.to_int()] = int(s["moves"][key])
 	next_fleet_id = int(s.get("next_fleet_id", 0))
+	anomalies.clear()
+	for d: Dictionary in s.get("anomalies", []):
+		anomalies.append(Anomaly.from_dict(d))
 	is_over = false
 	accumulator = 0.0
 
@@ -270,16 +277,20 @@ func _produce(star: StarState, dt: float) -> void:
 
 
 func _move(fleet: FleetState, dt: float) -> void:
+	var before := fleet.progress
 	fleet.progress += Balance.FLEET_SPEED * dt
 	while true:
 		var next := star_by_id(fleet.path[fleet.leg + 1])
-		var length := star_by_id(fleet.path[fleet.leg]).pos.distance_to(next.pos)
+		var from := star_by_id(fleet.path[fleet.leg])
+		var length := from.pos.distance_to(next.pos)
+		Anomaly.pass_fleet(anomalies, fleet, from, next, before, fleet.progress, elapsed)
 		if fleet.progress < length:
 			return
 		# транзит только через свою звезду; чужая (в том числе захваченная в пути) — бой
 		if fleet.leg + 2 < fleet.path.size() and next.owner == fleet.owner:
 			fleet.leg += 1
 			fleet.progress -= length
+			before = 0.0
 			continue
 		fleets.erase(fleet)
 		var old_owner := next.owner
