@@ -1,8 +1,8 @@
 {
 	"anomalies": [],
 	"challenges": {
-		"max_moves": 88,
-		"time_s": 93
+		"max_moves": 102,
+		"time_s": 107
 	},
 	"id": "c04",
 	"lanes": [
@@ -76,8 +76,11 @@
 	"stars": [
 		{
 			"id": 0,
+			"kind": "normal",
 			"name": "",
 			"owner": 1,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				240.0,
 				540.0
@@ -90,13 +93,16 @@
 		},
 		{
 			"id": 1,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				620.0,
 				320.0
 			],
-			"ships": 10.0,
+			"ships": 14.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -104,13 +110,16 @@
 		},
 		{
 			"id": 2,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				640.0,
 				780.0
 			],
-			"ships": 8.0,
+			"ships": 11.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -118,13 +127,16 @@
 		},
 		{
 			"id": 3,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				960.0,
 				540.0
 			],
-			"ships": 15.0,
+			"ships": 21.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -132,13 +144,16 @@
 		},
 		{
 			"id": 4,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1300.0,
 				280.0
 			],
-			"ships": 12.0,
+			"ships": 17.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -146,13 +161,16 @@
 		},
 		{
 			"id": 5,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1340.0,
 				760.0
 			],
-			"ships": 10.0,
+			"ships": 14.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -160,8 +178,11 @@
 		},
 		{
 			"id": 6,
+			"kind": "normal",
 			"name": "",
 			"owner": 2,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1680.0,
 				520.0

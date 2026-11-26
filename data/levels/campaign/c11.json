@@ -1,8 +1,8 @@
 {
 	"anomalies": [],
 	"challenges": {
-		"max_moves": 267,
-		"time_s": 158
+		"max_moves": 278,
+		"time_s": 171
 	},
 	"id": "c11",
 	"lanes": [
@@ -144,13 +144,16 @@
 	"stars": [
 		{
 			"id": 0,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1399.0,
 				277.0
 			],
-			"ships": 13.0,
+			"ships": 16.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -158,13 +161,16 @@
 		},
 		{
 			"id": 1,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				725.0,
 				261.0
 			],
-			"ships": 13.0,
+			"ships": 16.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -172,13 +178,16 @@
 		},
 		{
 			"id": 2,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				291.0,
 				413.0
 			],
-			"ships": 9.0,
+			"ships": 11.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -186,13 +195,16 @@
 		},
 		{
 			"id": 3,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1493.0,
 				585.0
 			],
-			"ships": 9.0,
+			"ships": 11.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -200,13 +212,16 @@
 		},
 		{
 			"id": 4,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1731.0,
 				449.0
 			],
-			"ships": 9.0,
+			"ships": 11.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -214,13 +229,16 @@
 		},
 		{
 			"id": 5,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				936.0,
 				769.0
 			],
-			"ships": 17.0,
+			"ships": 20.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -228,13 +246,16 @@
 		},
 		{
 			"id": 6,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1246.0,
 				370.0
 			],
-			"ships": 13.0,
+			"ships": 16.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -242,13 +263,16 @@
 		},
 		{
 			"id": 7,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				826.0,
 				107.0
 			],
-			"ships": 13.0,
+			"ships": 16.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -256,13 +280,16 @@
 		},
 		{
 			"id": 8,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				395.0,
 				151.0
 			],
-			"ships": 9.0,
+			"ships": 11.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -270,13 +297,16 @@
 		},
 		{
 			"id": 9,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1142.0,
 				651.0
 			],
-			"ships": 13.0,
+			"ships": 16.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -284,8 +314,11 @@
 		},
 		{
 			"id": 10,
+			"kind": "normal",
 			"name": "",
 			"owner": 1,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1749.0,
 				846.0
@@ -298,13 +331,16 @@
 		},
 		{
 			"id": 11,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				277.0,
 				614.0
 			],
-			"ships": 9.0,
+			"ships": 11.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -312,13 +348,16 @@
 		},
 		{
 			"id": 12,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				513.0,
 				838.0
 			],
-			"ships": 13.0,
+			"ships": 16.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -326,8 +365,11 @@
 		},
 		{
 			"id": 13,
+			"kind": "normal",
 			"name": "",
 			"owner": 2,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				140.0,
 				396.0
@@ -340,13 +382,16 @@
 		},
 		{
 			"id": 14,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1491.0,
 				777.0
 			],
-			"ships": 9.0,
+			"ships": 11.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,

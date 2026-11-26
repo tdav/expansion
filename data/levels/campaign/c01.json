@@ -1,7 +1,7 @@
 {
 	"anomalies": [],
 	"challenges": {
-		"max_moves": 41,
+		"max_moves": 42,
 		"time_s": 59
 	},
 	"id": "c01",
@@ -56,8 +56,11 @@
 	"stars": [
 		{
 			"id": 0,
+			"kind": "normal",
 			"name": "",
 			"owner": 1,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				300.0,
 				540.0
@@ -70,8 +73,11 @@
 		},
 		{
 			"id": 1,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				700.0,
 				360.0
@@ -84,8 +90,11 @@
 		},
 		{
 			"id": 2,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				720.0,
 				740.0
@@ -98,8 +107,11 @@
 		},
 		{
 			"id": 3,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1150.0,
 				540.0
@@ -112,8 +124,11 @@
 		},
 		{
 			"id": 4,
+			"kind": "normal",
 			"name": "",
 			"owner": 2,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1620.0,
 				520.0
