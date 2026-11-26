@@ -1,15 +1,19 @@
 extends SceneTree
 ## Турнир ИИ на картах MapGen (20 звёзд, 2 игрока):
-##   --headless --path . -s tools/ai_tournament.gd -- --a hard --b easy --seeds 1..50 [--min 90]
+##   --headless --path . -s tools/ai_tournament.gd -- --a hard --b easy --seeds 1..50 [--min 90] [--special none]
 ## Стороны чередуются по сидам. Победа не в пользу A или ничья по лимиту — не победа A.
 ## Exit 1, если доля побед A ниже --min (по умолчанию 90 % для hard, иначе 70 %).
+## --special few (по умолчанию) — особые звёзды ≈10 %; none — карты только из обычных. Пока MapGen
+## их не расставляет, это делает сам турнир по сиду: среди нейтралов либо пара телепортов
+## (без ребра между ними), либо одиночные пульсар/ловушка/блокиратор, фаза случайная.
 
 const TIME_LIMIT := 900.0  # игровое время, с
 const STEP := 0.1  # за один step; меньше Balance.MAX_STEPS_PER_CALL * FIXED_DT = 0.5 с
+const SPECIAL_SHARE := 0.1
 
 
 func _initialize() -> void:
-	var options := {"a": "hard", "b": "easy", "seeds": "1..50", "min": ""}
+	var options := {"a": "hard", "b": "easy", "seeds": "1..50", "min": "", "special": "few"}
 	var args := OS.get_cmdline_user_args()
 	for i: int in range(0, args.size() - 1, 2):
 		options[args[i].trim_prefix("--")] = args[i + 1]
@@ -17,7 +21,7 @@ func _initialize() -> void:
 	var b := PlayerState.DIFFICULTY_NAMES.find(options["b"])
 	var bounds: PackedStringArray = (options["seeds"] as String).split("..")
 	if a < 0 or b < 0 or bounds.is_empty():
-		printerr("использование: --a hard --b easy --seeds 1..50 [--min 90]")
+		printerr("использование: --a hard --b easy --seeds 1..50 [--min 90] [--special few|none]")
 		quit(2)
 		return
 	var first := bounds[0].to_int()
@@ -29,13 +33,22 @@ func _initialize() -> void:
 	var losses := 0
 	var draws := 0
 	var total_time := 0.0
+	var kinds: Dictionary = {}  # тип особой звезды -> сколько их было на всех картах
 	for map_seed: int in range(first, last + 1):
 		var params := MapGen.Params.new()
 		params.seed = map_seed
 		params.star_count = 20
 		params.player_count = 2
 		params.human_players = 0
+		var special: bool = options["special"] != "none"
+		params.set("special_stars", 1 if special else 0)  # без такого поля set ничего не делает
 		var level := MapGen.generate(params)
+		if special and level.stars.all(func(s: StarState) -> bool: return s.kind == StarState.Kind.NORMAL):
+			_add_specials(level, map_seed)
+		for star: StarState in level.stars:
+			if star.kind != StarState.Kind.NORMAL:
+				var name: String = StarState.KIND_NAMES[star.kind]
+				kinds[name] = int(kinds.get(name, 0)) + 1
 		var a_id := 1 + map_seed % 2  # чередуем стороны
 		var bots: Array[AI] = []
 		for player: PlayerState in level.players:
@@ -61,8 +74,34 @@ func _initialize() -> void:
 		total_time += sim.elapsed
 		print("seed %d: звёзд %d, A за игрока %d — %s, %.0f с" % [map_seed, sim.stars.size(), a_id, result, sim.elapsed])
 
+	print("особые звёзды на всех картах: %s" % [kinds])
 	var games := wins + losses + draws
 	var rate := 100.0 * wins / maxi(games, 1)
 	print("ИТОГ %s vs %s: партий %d, побед A %d, побед B %d, ничьих %d, winrate A %.1f %% (порог %.0f %%), среднее время %.0f с"
 		% [options["a"], options["b"], games, wins, losses, draws, rate, threshold, total_time / maxi(games, 1)])
 	quit(0 if games > 0 and rate >= threshold else 1)
+
+
+func _add_specials(level: LevelData, map_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = map_seed
+	var free: Array[StarState] = level.stars.filter(func(s: StarState) -> bool: return s.owner == 0)
+	var left := maxi(roundi(level.stars.size() * SPECIAL_SHARE), 1)
+	while left > 0 and not free.is_empty():
+		var star: StarState = free.pop_at(rng.randi() % free.size())
+		var kind := rng.randi_range(StarState.Kind.PULSAR, StarState.Kind.BLOCKER) as StarState.Kind
+		if kind == StarState.Kind.TELEPORT:
+			var others: Array[StarState] = free.filter(func(s: StarState) -> bool:
+				return not level.lanes.has(Vector2i(s.id, star.id)) and not level.lanes.has(Vector2i(star.id, s.id)))
+			if left < 2 or others.is_empty():
+				kind = StarState.Kind.TRAP
+			else:
+				var twin := others[rng.randi() % others.size()]
+				free.erase(twin)
+				twin.kind = kind
+				twin.pair = star.id
+				star.pair = twin.id
+				left -= 1
+		star.kind = kind
+		star.phase = rng.randf() * Balance.PULSAR_PERIOD
+		left -= 1

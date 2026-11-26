@@ -1,5 +1,7 @@
 class_name AI extends RefCounted
 ## Утилитарный ИИ одного игрока (mydocs/tasks.md §B.4 с поправкой на граф маршрутов).
+## Особые звёзды (дизайн special-stars, §«ИИ»): с пульсара уходит перед импульсом, телепорт-пару
+## ценит выше, закрытый блокиратор пережидает; ловушки и варп учтены во времени пути.
 ## Раз в тик: атака лучшей достижимой цели -> (Hard) атака с двух звёзд -> апгрейды ->
 ## подкрепление фронта из тыла. Состояние партии не меняет, кроме prod_bonus у Hard.
 
@@ -13,6 +15,8 @@ const HARD_PROD_BONUS := 1.1
 const LEADER_MULT := 1.5
 const MIN_REINFORCE := 5  # меньше не гоняем: мелкие флоты только засоряют карту
 const JITTER := 0.1  # разброс оценки целей, чтобы одинаковые боты играли по-разному
+const TELEPORT_VALUE := 1.5  # телепорт, второй конец которого свой или рядом
+const PULSAR_ESCAPE := 3.0  # с до импульса, когда излишек уводят с пульсара
 
 var player_id: int
 var difficulty: PlayerState.Difficulty
@@ -85,7 +89,9 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 		if is_front:
 			fronts.append(star)
 		var threat := maxf(float(enemy_in.get(star.id, 0)) / Balance.shield_mult(star) - float(mine_in.get(star.id, 0)), 0.0)
-		available[star.id] = maxi(floori(star.ships - float(params["reserve"]) * Balance.cap(star) - threat), 0)
+		# на пульсаре запас не держим: импульс всё равно его срежет
+		var reserve := 0.0 if star.kind == StarState.Kind.PULSAR else float(params["reserve"]) * Balance.cap(star)
+		available[star.id] = maxi(floori(star.ships - reserve - threat), 0)
 		ships[star.id] = star.ships
 	own.sort_custom(func(a: StarState, b: StarState) -> bool: return available[a.id] > available[b.id])
 
@@ -97,20 +103,28 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 	for source: StarState in own:
 		var best: StarState = null
 		var best_score := 0.0
+		var best_closed := false
 		for id: int in targets:
 			var target: StarState = targets[id]
-			# сначала дешёвая оценка по прямой (путь не короче), потом путь по графу
-			var need := _need(target, source.pos.distance_to(target.pos), bonuses, mine_in, enemy_in)
-			if need < 1 or need > available[source.id]:
-				continue
-			var path := sim.path_for(player_id, source.id, id)
-			if path.is_empty():
-				continue
-			var length := _length(path, by_id)
-			need = _need(target, length, bonuses, mine_in, enemy_in)
+			# сначала дешёвая оценка без времени полёта (варп бывает короче прямой), потом путь по графу
+			# «уже летит достаточно» (< 1) здесь не судим: за время полёта гарнизон вырастет
+			var need := _need(target, 0.0, bonuses, mine_in, enemy_in)
 			if need > available[source.id]:
 				continue
+			var path := sim.path_for(player_id, source.id, id)
+			var closed := path.is_empty()
+			if closed:
+				path = sim.path_for(player_id, source.id, id, true)
+			if path.is_empty():
+				continue
+			var length := sim.path_time(path) * Balance.FLEET_SPEED
+			need = _need(target, length, bonuses, mine_in, enemy_in)
+			if need < 1 or need > available[source.id]:
+				continue
 			var value: float = Balance.PROD[target.size] / (target.ships * Balance.shield_mult(target) + 10.0)
+			var twin: StarState = by_id.get(target.pair)
+			if twin != null and (twin.owner == player_id or targets.has(twin.id)):
+				value *= TELEPORT_VALUE
 			var score: float = value / (length + 100.0) * float(noise[id])
 			if target.owner != 0:
 				score *= 0.5 + aggression
@@ -119,8 +133,16 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			if score > best_score:
 				best = target
 				best_score = score
-		if best != null:
+				best_closed = closed
+		if best == null:
+			continue
+		if not best_closed:
 			_send(commands, source.id, best.id, available[source.id], ships, available, mine_in)
+		elif Balance.pulsar_time_to_pulse(source, sim.elapsed) >= PULSAR_ESCAPE:
+			# лучшая цель за закрытым блокиратором: копим и ждём, а не размениваемся на другую
+			# ponytail: три и более блокиратора подряд могут не открываться одновременно никогда;
+			# понадобится срок ожидания, если такие карты появятся
+			available[source.id] = 0
 
 	# 2. Цель, непосильную одной звезде, берут вместе: у Hard — две самые сильные,
 	# у всех — полные звёзды (они не производят, и без общего удара партия замирает)
@@ -136,7 +158,7 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			if path.is_empty():
 				continue
 			reach.append(source.id)
-			lengths[source.id] = _length(path, by_id)
+			lengths[source.id] = sim.path_time(path) * Balance.FLEET_SPEED
 			if source.ships >= Balance.cap(source):
 				full.append(source.id)
 		var squads: Array[Array] = [full]
@@ -178,38 +200,37 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			ships[star.id] -= Balance.UPGRADE_COST[level]
 			available[star.id] -= Balance.UPGRADE_COST[level]
 
-	# 4. Тыл шлёт излишек на ближний и самый слабый фронт
+	# 4. Тыл шлёт излишек на ближний и самый слабый фронт; с пульсара перед импульсом уходят
+	# куда угодно к своим. Сами пульсары подкреплений не получают.
 	for source: StarState in own:
-		if fronts.has(source) or available[source.id] < MIN_REINFORCE:
+		var fleeing := Balance.pulsar_time_to_pulse(source, sim.elapsed) < PULSAR_ESCAPE
+		if (fronts.has(source) and not fleeing) or available[source.id] < MIN_REINFORCE:
 			continue
 		var best := -1
 		var best_score := 0.0
-		for front: StarState in fronts:
-			var path := sim.path_for(player_id, source.id, front.id)
+		for place: StarState in (own if fleeing else fronts):
+			if place == source or place.kind == StarState.Kind.PULSAR:
+				continue
+			var path := sim.path_for(player_id, source.id, place.id)
 			if path.is_empty():
 				continue
-			var score := 1.0 / ((_length(path, by_id) + 100.0) * (float(ships[front.id]) + float(mine_in.get(front.id, 0)) + 10.0))
+			var score := 1.0 / ((sim.path_time(path) * Balance.FLEET_SPEED + 100.0)
+					* (float(ships[place.id]) + float(mine_in.get(place.id, 0)) + 10.0))
 			if score > best_score:
-				best = front.id
+				best = place.id
 				best_score = score
 		if best != -1:
 			_send(commands, source.id, best, available[source.id], ships, available, mine_in)
 	return commands
 
 
-## Сколько кораблей слать, чтобы взять звезду, пролетев distance px; < 1 — уже летит достаточно.
+## Сколько кораблей слать, чтобы взять звезду, пролетев distance px (с ловушками — эффективных);
+## < 1 — уже летит достаточно.
 func _need(target: StarState, distance: float, bonuses: Dictionary, mine_in: Dictionary, enemy_in: Dictionary) -> int:
 	var produced := Balance.production(target, bonuses.get(target.owner, 1.0)) * distance / Balance.FLEET_SPEED
 	var defenders := maxf(target.ships, minf(target.ships + produced, Balance.cap(target))) + float(enemy_in.get(target.id, 0))
 	var wanted := floori(defenders * Balance.shield_mult(target) * (1.0 + float(params["margin"]))) + 1
 	return wanted - int(mine_in.get(target.id, 0))
-
-
-func _length(path: PackedInt32Array, by_id: Dictionary) -> float:
-	var length := 0.0
-	for i: int in range(1, path.size()):
-		length += (by_id[path[i - 1]] as StarState).pos.distance_to((by_id[path[i]] as StarState).pos)
-	return length
 
 
 ## pct подобран так, чтобы floori(ships * pct) в Sim дал ровно count.
