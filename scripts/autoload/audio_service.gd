@@ -1,13 +1,117 @@
 extends Node
-## Звук (автолоад AudioService). Заглушки W1, реализует W2-D.
+## Звук (автолоад AudioService): пул SFX, музыка с кроссфейдом, реакция на события.
+
+const SFX: Dictionary[StringName, AudioStream] = {
+	&"select": preload("res://assets/sfx/select.wav"),
+	&"send": preload("res://assets/sfx/send.wav"),
+	&"capture": preload("res://assets/sfx/capture.wav"),
+	&"lose": preload("res://assets/sfx/lose.wav"),
+	&"deny": preload("res://assets/sfx/deny.wav"),
+	&"victory": preload("res://assets/sfx/victory.wav"),
+	&"defeat": preload("res://assets/sfx/defeat.wav"),
+	&"click": preload("res://assets/sfx/click.wav"),
+}
+const MUSIC: Dictionary[StringName, AudioStreamOggVorbis] = {
+	&"menu": preload("res://assets/music/menu.ogg"),
+	&"battle": preload("res://assets/music/battle.ogg"),
+	&"finale": preload("res://assets/music/finale.ogg"),
+}
+const CROSSFADE_SEC: float = 1.5
+const SFX_VOICES: int = 8
+
+var sfx_players: Array[AudioStreamPlayer] = []
+var next_voice: int = 0
+## Плеер текущего трека; второй доигрывает затухание предыдущего.
+var music_player: AudioStreamPlayer
+var idle_music_player: AudioStreamPlayer
+var fade: Tween
+
+
+func _ready() -> void:
+	# Клики в меню паузы и музыка должны звучать и при остановленном дереве.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for i: int in SFX_VOICES + 2:
+		var player := AudioStreamPlayer.new()
+		player.bus = &"SFX" if i < SFX_VOICES else &"Music"
+		add_child(player)
+		if i < SFX_VOICES:
+			sfx_players.append(player)
+		elif music_player == null:
+			music_player = player
+		else:
+			idle_music_player = player
+	for track: AudioStreamOggVorbis in MUSIC.values():
+		track.loop = true
+
+	Events.star_captured.connect(_on_star_captured)
+	Events.fleet_sent.connect(_on_fleet_sent)
+	Events.game_over.connect(_on_game_over)
+	Events.ui_click.connect(play_sfx.bind(&"click"))
+	Events.deny.connect(play_sfx.bind(&"deny"))
 
 
 ## Имена: "select","send","capture","lose","deny","victory","defeat","click"
-@warning_ignore("unused_parameter", "shadowed_variable_base_class")
+@warning_ignore("shadowed_variable_base_class")
 func play_sfx(name: StringName) -> void:
-	pass
+	if not SFX.has(name):
+		push_warning("AudioService: неизвестный звук '%s'" % name)
+		return
+	# Свободный голос; если заняты все — перебиваем по кругу.
+	var player: AudioStreamPlayer = null
+	for candidate: AudioStreamPlayer in sfx_players:
+		if not candidate.playing:
+			player = candidate
+			break
+	if player == null:
+		player = sfx_players[next_voice]
+		next_voice = (next_voice + 1) % SFX_VOICES
+	player.stream = SFX[name]
+	player.play()
 
 
-@warning_ignore("unused_parameter", "shadowed_variable_base_class")
+## Имена: "menu","battle","finale". Повторный вызов с текущим треком не перезапускает его.
+@warning_ignore("shadowed_variable_base_class")
 func play_music(name: StringName) -> void:
-	pass
+	if not MUSIC.has(name):
+		push_warning("AudioService: неизвестный трек '%s'" % name)
+		return
+	if music_player.playing and music_player.stream == MUSIC[name]:
+		return
+	if fade != null:
+		fade.kill()
+	var old_player: AudioStreamPlayer = music_player
+	music_player = idle_music_player
+	idle_music_player = old_player
+
+	music_player.stream = MUSIC[name]
+	music_player.volume_linear = 0.0
+	music_player.play()
+	fade = create_tween().set_parallel()
+	fade.tween_property(music_player, "volume_linear", 1.0, CROSSFADE_SEC)
+	fade.tween_property(old_player, "volume_linear", 0.0, CROSSFADE_SEC)
+	fade.chain().tween_callback(old_player.stop)
+
+
+## Шины: &"Master", &"Music", &"SFX".
+func set_bus_volume_db(bus: StringName, db: float) -> void:
+	var index: int = AudioServer.get_bus_index(bus)
+	if index < 0:
+		push_warning("AudioService: неизвестная шина '%s'" % bus)
+		return
+	AudioServer.set_bus_volume_db(index, db)
+
+
+func _on_star_captured(_star_id: int, old_owner: int, new_owner: int) -> void:
+	if new_owner == SettingsService.local_player_id:
+		play_sfx(&"capture")
+	elif old_owner == SettingsService.local_player_id:
+		play_sfx(&"lose")
+
+
+func _on_fleet_sent(player_id: int, _count: int) -> void:
+	if player_id == SettingsService.local_player_id:
+		play_sfx(&"send")
+
+
+func _on_game_over(winner_id: int) -> void:
+	play_sfx(&"victory" if winner_id == SettingsService.local_player_id else &"defeat")
