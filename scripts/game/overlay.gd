@@ -87,7 +87,8 @@ func _draw() -> void:
 			if reachable and controller.press_action != &"waypoint":
 				_text(star.pos + Vector2(0.0, -StarView.RADII[star.size] - 36.0), "→ %d" % ships, own.lightened(0.5), 26)
 			elif any_source and not reachable:
-				_cross(star.pos, 1.0)
+				# над звездой, чтобы не закрывать число кораблей
+				_cross(star.pos + Vector2(0.0, -StarView.RADII[star.size] - 34.0), 1.0)
 		elif controller.dragging:
 			for src: int in sources:
 				draw_line(sim.star_by_id(src).pos, mouse, Color(own.lightened(0.4), 0.6), 2.0, true)

@@ -145,6 +145,8 @@ func select(ids: Array[int]) -> void:
 
 ## Источники отправки или вейпоинта, который сейчас предпросматривается.
 func preview_sources() -> Array[int]:
+	if game.upgrade_menu.star_id != -1:
+		return []
 	if dragging:
 		if not _is_own(press_star):
 			return []
