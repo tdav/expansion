@@ -275,6 +275,46 @@ func test_lobby_reopens_current_room() -> void:
 	assert_not_null(lobby.get("level"), "у вернувшегося хоста снова есть карта")
 
 
+func test_lobby_special_stars_reach_client() -> void:
+	NetSession.player_id = "h"
+	NetSession.room = {"id": "r", "name": "Комната", "hostId": "h", "members": [{"id": "h", "name": "Хост"}]}
+	var lobby: Control = LOBBY.instantiate()
+	add_child_autofree(lobby)
+	var option: OptionButton = lobby.get("special_option")
+	assert_eq(option.item_count, 3)
+	var special := func(s: StarState) -> bool: return s.kind != StarState.Kind.NORMAL
+	assert_false((lobby.get("level") as LevelData).stars.any(special), "по умолчанию особых звёзд нет")
+
+	var seed_box: SpinBox = lobby.get("seed_box")
+	seed_box.value = 0
+	option.select(MapGen.Specials.MANY)
+	# нужна карта и с пульсаром (импульсы), и с телепортами (pair)
+	var sent: Array = []
+	for map_seed: int in range(1, 50):
+		sent = _broadcasts(func() -> void: seed_box.value = map_seed)
+		var kinds: Array = (lobby.get("level") as LevelData).stars.map(func(s: StarState) -> int: return s.kind)
+		if kinds.has(StarState.Kind.PULSAR) and kinds.has(StarState.Kind.TELEPORT):
+			break
+	var level: LevelData = lobby.get("level")
+	assert_true(level.stars.any(special))
+	assert_eq(sent.size(), 1)
+
+	var host := Sim.from_level(level)
+	while host.recent_pulses.is_empty() and host.elapsed < Balance.PULSAR_PERIOD * 2.0:
+		host.step(Balance.FIXED_DT)
+	assert_gt(host.recent_pulses.size(), 0)
+	var client := Sim.from_level(LevelIO.parse(str(sent[0]["map"]))["level"] as LevelData)
+	assert_true(client.apply_snapshot(JSON.parse_string(JSON.stringify(host.to_snapshot(), "", true, true))))
+	for i: int in host.stars.size():
+		assert_eq(client.stars[i].kind, host.stars[i].kind)
+		assert_eq(client.stars[i].pair, host.stars[i].pair)
+		assert_almost_eq(client.stars[i].phase, host.stars[i].phase, 1e-9)
+	assert_eq(client.recent_pulses.size(), host.recent_pulses.size())
+	for i: int in mini(client.recent_pulses.size(), host.recent_pulses.size()):
+		assert_eq(client.recent_pulses[i]["star"], host.recent_pulses[i]["star"])
+		assert_almost_eq(client.recent_pulses[i]["at"] as float, host.recent_pulses[i]["at"] as float, 1e-9)
+
+
 func test_assign_slots() -> void:
 	var members: Array = [{"id": "h"}, {"id": "g"}]
 	var ids: Array[int] = [1, 2, 3]

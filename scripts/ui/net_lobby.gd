@@ -33,6 +33,7 @@ var stars_box := SpinBox.new()
 var players_box := SpinBox.new()
 var seed_box := SpinBox.new()
 var size_option := OptionButton.new()
+var special_option := OptionButton.new()
 var file_button: Button
 var file_dialog := FileDialog.new()
 var slot_list := VBoxContainer.new()
@@ -134,6 +135,7 @@ func update_map() -> void:
 		params.star_count = int(stars_box.value)
 		params.player_count = int(players_box.value)
 		params.map_size = SIZES[size_option.selected]
+		params.special_stars = special_option.selected
 		level = MapGen.generate(params)
 	update_slots()
 
@@ -252,6 +254,10 @@ func _build_room() -> void:
 	size_option.select(1)
 	size_option.item_selected.connect(update_map.unbind(1))
 	field(map_grid, "Размер", size_option)
+	for item: String in MapGen.SPECIAL_TITLES:
+		special_option.add_item(item)
+	special_option.item_selected.connect(update_map.unbind(1))
+	field(map_grid, "Особые звёзды", special_option)
 	file_button = button(column, "Выбрать файл…", func() -> void: file_dialog.popup_centered(Vector2i(900, 600)))
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
