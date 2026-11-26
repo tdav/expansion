@@ -42,8 +42,16 @@ app.Lifetime.ApplicationStarted.Register(() =>
 int parentIndex = Array.IndexOf(args, "--parent-pid");
 if (parentIndex >= 0 && parentIndex + 1 < args.Length && int.TryParse(args[parentIndex + 1], out int parentPid))
 {
-    Process parent = Process.GetProcessById(parentPid);
-    _ = parent.WaitForExitAsync().ContinueWith(_ => app.Lifetime.StopApplication());
+    try
+    {
+        Process parent = Process.GetProcessById(parentPid);
+        _ = parent.WaitForExitAsync().ContinueWith(_ => app.Lifetime.StopApplication());
+    }
+    catch (ArgumentException)
+    {
+        // родитель уже завершился — сервер ему вслед не запускается
+        return 0;
+    }
 }
 
 app.Run();
