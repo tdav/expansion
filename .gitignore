@@ -7,4 +7,7 @@ mydocs/tasks.md
 build/
 server/**/bin/
 server/**/obj/
+tools/video/.venv/
+tools/video/models/
+build/video/
 mydocs/
