@@ -74,8 +74,11 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 		# кнопку показывает только победа, а она же и открывает следующий уровень
 		var index := SaveService.campaign_ids.find(level.id)
 		if index >= 0 and index + 1 < SaveService.campaign_ids.size():
-			next_sink = SceneRouter.goto_game.bind(SaveService.campaign_levels()[index + 1], mode)
-	palette = Palette.new(SettingsService.colorblind)
+			# читаем только следующий уровень: имя файла кампании равно его id
+			var next := LevelIO.load_file(SaveService.CAMPAIGN_DIR.path_join(SaveService.campaign_ids[index + 1] + ".json"))
+			if next["ok"]:
+				next_sink = SceneRouter.goto_game.bind(next["level"], mode)
+	palette = Palette.new(SettingsService.colorblind, sim.players)
 
 	background = Background.new()
 	add_child(background)
