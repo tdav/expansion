@@ -1,0 +1,17 @@
+{
+	"id": "video_sp_blocker",
+	"name": "Блокиратор",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [200, 420], "size": "L", "owner": 1, "ships": 90},
+		{"id": 1, "pos": [560, 420], "size": "M", "owner": 1, "ships": 10},
+		{"id": 2, "pos": [920, 420], "size": "M", "owner": 1, "ships": 20, "kind": "blocker"},
+		{"id": 3, "pos": [1250, 420], "size": "M", "owner": 1, "ships": 10},
+		{"id": 4, "pos": [1450, 660], "size": "L", "owner": 2, "ships": 80}
+	],
+	"lanes": [[0, 1], [1, 2], [2, 3], [3, 4]],
+	"anomalies": [],
+	"challenges": {}
+}

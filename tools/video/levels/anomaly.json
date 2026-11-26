@@ -1,0 +1,16 @@
+{
+	"id": "video_anomaly",
+	"name": "Аномалии",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [300, 420], "size": "L", "owner": 1, "ships": 80},
+		{"id": 1, "pos": [1150, 260], "size": "M", "owner": 0, "ships": 15},
+		{"id": 2, "pos": [1150, 580], "size": "M", "owner": 0, "ships": 15},
+		{"id": 3, "pos": [1430, 420], "size": "L", "owner": 2, "ships": 80}
+	],
+	"lanes": [[0, 1], [0, 2], [1, 3], [2, 3]],
+	"anomalies": [{"pos": [720, 340], "spawn_at": 1.0, "duration": 14.0, "amount": 20}, {"pos": [720, 500], "spawn_at": 8.0, "duration": 30.0, "amount": 15}],
+	"challenges": {}
+}

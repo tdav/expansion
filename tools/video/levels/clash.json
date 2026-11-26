@@ -1,0 +1,15 @@
+{
+	"id": "video_clash",
+	"name": "Встречный бой",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [300, 450], "size": "L", "owner": 1, "ships": 80},
+		{"id": 1, "pos": [1300, 450], "size": "L", "owner": 2, "ships": 50},
+		{"id": 2, "pos": [800, 180], "size": "S", "owner": 0, "ships": 10}
+	],
+	"lanes": [[0, 1], [0, 2], [2, 1]],
+	"anomalies": [],
+	"challenges": {}
+}

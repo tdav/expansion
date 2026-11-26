@@ -1,0 +1,17 @@
+{
+	"id": "video_upgrade",
+	"name": "Апгрейды",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [330, 270], "size": "XL", "owner": 1, "ships": 200},
+		{"id": 1, "pos": [330, 580], "size": "L", "owner": 1, "ships": 150},
+		{"id": 2, "pos": [760, 420], "size": "M", "owner": 1, "ships": 100},
+		{"id": 3, "pos": [1350, 420], "size": "L", "owner": 2, "ships": 110},
+		{"id": 4, "pos": [640, 650], "size": "M", "owner": 2, "ships": 80}
+	],
+	"lanes": [[0, 2], [1, 2], [2, 3], [0, 1], [1, 4]],
+	"anomalies": [],
+	"challenges": {}
+}

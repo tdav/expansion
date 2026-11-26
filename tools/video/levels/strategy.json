@@ -1,0 +1,20 @@
+{
+	"id": "video_strategy",
+	"name": "Фронт и тыл",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [170, 230], "size": "L", "owner": 1, "ships": 60},
+		{"id": 1, "pos": [170, 580], "size": "L", "owner": 1, "ships": 60},
+		{"id": 2, "pos": [440, 410], "size": "M", "owner": 1, "ships": 50},
+		{"id": 3, "pos": [760, 410], "size": "L", "owner": 1, "ships": 90},
+		{"id": 4, "pos": [440, 660], "size": "S", "owner": 0, "ships": 6},
+		{"id": 5, "pos": [1120, 240], "size": "M", "owner": 2, "ships": 30},
+		{"id": 6, "pos": [1120, 580], "size": "M", "owner": 2, "ships": 40},
+		{"id": 7, "pos": [1430, 410], "size": "XL", "owner": 2, "ships": 200}
+	],
+	"lanes": [[0, 2], [1, 2], [0, 1], [2, 3], [1, 4], [3, 5], [3, 6], [5, 7], [6, 7]],
+	"anomalies": [],
+	"challenges": {}
+}

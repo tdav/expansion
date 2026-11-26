@@ -1,0 +1,19 @@
+{
+	"id": "video_goal",
+	"name": "Цель игры",
+	"size": [1600, 800],
+	"seed": 1,
+	"players": [{"id": 1, "ai": false}, {"id": 2, "ai": false}],
+	"stars": [
+		{"id": 0, "pos": [230, 290], "size": "S", "owner": 1, "ships": 20},
+		{"id": 1, "pos": [480, 290], "size": "M", "owner": 1, "ships": 40},
+		{"id": 2, "pos": [780, 290], "size": "L", "owner": 1, "ships": 60},
+		{"id": 3, "pos": [1120, 290], "size": "XL", "owner": 1, "ships": 90},
+		{"id": 4, "pos": [780, 600], "size": "M", "owner": 0, "ships": 15},
+		{"id": 5, "pos": [380, 600], "size": "S", "owner": 0, "ships": 6},
+		{"id": 6, "pos": [1420, 540], "size": "L", "owner": 2, "ships": 50}
+	],
+	"lanes": [[0, 1], [1, 2], [2, 3], [2, 4], [0, 5], [5, 4], [4, 6], [3, 6]],
+	"anomalies": [],
+	"challenges": {}
+}
