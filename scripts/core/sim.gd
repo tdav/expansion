@@ -14,7 +14,8 @@ class_name Sim extends RefCounted
 ## apply_command не проверяет, что отправитель — это игрок p: это дело сетевого слоя.
 ##
 ## Снимок: {"v":1,"t":elapsed,"stars":[StarState.to_dict()],"fleets":[FleetState.to_dict()],
-##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()]}
+##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()],
+##          "clashes":[{"pos":[x,y],"owners":[a,b],"at":t}]}  — необязательное: в старом снимке его нет
 ## — ключи moves строковые (JSON).
 ## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
 ## звёзды берутся из уровня (незнакомые пропускаются), негодный снимок отбрасывается (false).
@@ -37,6 +38,9 @@ var is_over: bool = false
 var moves: Dictionary = {}  # id игрока -> число ходов
 var next_fleet_id: int = 0
 var accumulator: float = 0.0  # реальное время, ещё не отыгранное шагами
+## Недавние встречи флотов для вспышки: {"pos": Vector2, "owners": [a, b], "at": elapsed}.
+## Список, а не сигнал: сетевой клиент партию не считает и узнаёт о встрече только из снимка.
+var recent_clashes: Array[Dictionary] = []
 
 
 ## Копирует состояние уровня: партия не меняет LevelData.
@@ -210,6 +214,8 @@ func to_snapshot() -> Dictionary:
 		"moves": moves_out,
 		"next_fleet_id": next_fleet_id,
 		"anomalies": anomalies.map(func(a: Anomaly) -> Dictionary: return a.to_dict()),
+		"clashes": recent_clashes.map(func(c: Dictionary) -> Dictionary:
+			return {"pos": [c["pos"].x, c["pos"].y], "owners": c["owners"].duplicate(), "at": c["at"]}),
 	}
 
 
@@ -233,6 +239,7 @@ func apply_snapshot(s: Dictionary) -> bool:
 	var level_index := func(v: Variant) -> bool:
 		return whole.call(v) and int(v) >= 0 and int(v) < Balance.UPGRADE_COST.size()
 	var html := func(v: Variant) -> bool: return v is String and Color.html_is_valid(v as String)
+	var pair := func(v: Variant) -> bool: return v is Array and (v as Array).size() == 2 and (v as Array).all(whole)
 	var version: Variant = s.get("v")
 	var moved: Variant = s.get("moves")
 	if not (whole.call(version) and int(version) == 1 and number.call(s.get("t")) \
@@ -249,7 +256,7 @@ func apply_snapshot(s: Dictionary) -> bool:
 			and rows.call(s.get("players"), {"id": whole, "color": html, "ai": flag, "difficulty": text,
 				"aggression": number, "remote": flag, "prod_bonus": number}) \
 			and rows.call(s.get("anomalies", []), {"pos": point, "lane": point, "spawn_at": number,
-				"duration": number, "amount": whole, "taken_by": whole})):
+				"duration": number, "amount": whole, "taken_by": whole}) 				and rows.call(s.get("clashes", []), {"pos": point, "owners": pair, "at": number})):
 		return false
 	elapsed = float(s["t"])
 	for d: Dictionary in s["stars"]:
@@ -272,6 +279,10 @@ func apply_snapshot(s: Dictionary) -> bool:
 	anomalies.clear()
 	for d: Dictionary in s.get("anomalies", []):
 		anomalies.append(Anomaly.from_dict(d))
+	recent_clashes.clear()
+	for d: Dictionary in s.get("clashes", []):
+		recent_clashes.append({"pos": Vector2(float(d["pos"][0]), float(d["pos"][1])),
+				"owners": [int(d["owners"][0]), int(d["owners"][1])], "at": float(d["at"])})
 	is_over = false
 	accumulator = 0.0
 	return true
@@ -281,9 +292,9 @@ func _tick(dt: float) -> void:
 	elapsed += dt
 	for star: StarState in stars:
 		_produce(star, dt)
-	# копия: обработчики сигналов могут запускать новые флоты во время обхода
-	for fleet: FleetState in fleets.duplicate():
-		_move(fleet, dt)
+	_move_fleets(dt)
+	recent_clashes = recent_clashes.filter(
+			func(c: Dictionary) -> bool: return elapsed - float(c["at"]) <= Balance.CLASH_FX_TIME)
 	var winner_id := winner()
 	var nobody := fleets.is_empty() and stars.all(func(s: StarState) -> bool: return s.owner == 0)
 	if winner_id != -1 or nobody:
@@ -311,28 +322,96 @@ func _produce(star: StarState, dt: float) -> void:
 		_launch(star, fresh, path)
 
 
-func _move(fleet: FleetState, dt: float) -> void:
-	var before := fleet.progress
-	fleet.progress += Balance.FLEET_SPEED * dt
-	while true:
-		var next := star_by_id(fleet.path[fleet.leg + 1])
-		var from := star_by_id(fleet.path[fleet.leg])
-		var length := from.pos.distance_to(next.pos)
-		Anomaly.pass_fleet(anomalies, fleet, from, next, before, fleet.progress, elapsed)
-		if fleet.progress < length:
-			return
-		# транзит только через свою звезду; чужая (в том числе захваченная в пути) — бой
-		if fleet.leg + 2 < fleet.path.size() and next.owner == fleet.owner:
+## Порядок важен: сначала летят все, потом встречи в пути и только затем прибытия.
+func _move_fleets(dt: float) -> void:
+	for fleet: FleetState in fleets:
+		var before := fleet.progress
+		fleet.progress += Balance.FLEET_SPEED * dt
+		Anomaly.pass_fleet(anomalies, fleet, star_by_id(fleet.path[fleet.leg]),
+				star_by_id(fleet.path[fleet.leg + 1]), before, fleet.progress, elapsed)
+	# встречи проверяются и до пересадки (на старом ребре), и после неё (на новом)
+	var moved := true
+	while moved:
+		_clash()
+		moved = false
+		for fleet: FleetState in fleets:
+			if not _can_transit(fleet):
+				continue
+			var from := star_by_id(fleet.path[fleet.leg])
+			var via := star_by_id(fleet.path[fleet.leg + 1])
 			fleet.leg += 1
-			fleet.progress -= length
-			before = 0.0
+			fleet.progress -= from.pos.distance_to(via.pos)
+			Anomaly.pass_fleet(anomalies, fleet, via, star_by_id(fleet.path[fleet.leg + 1]),
+					0.0, fleet.progress, elapsed)
+			moved = true
+	# копия: обработчики сигналов могут запускать новые флоты во время обхода
+	for fleet: FleetState in fleets.duplicate():
+		var from := star_by_id(fleet.path[fleet.leg])
+		var next := star_by_id(fleet.path[fleet.leg + 1])
+		# звезда могла стать своей только что, от прибытия соседа: транзит будет в следующем тике
+		if fleet.progress < from.pos.distance_to(next.pos) or _can_transit(fleet):
 			continue
 		fleets.erase(fleet)
 		var old_owner := next.owner
 		Battle.arrive(next, fleet.owner, fleet.count)
 		if next.owner != old_owner:
 			star_captured.emit(next.id, old_owner, next.owner)
-		return
+
+
+## Долетел до звезды, за которой есть ещё ребро. Транзит только через свою звезду;
+## чужая (в том числе захваченная в пути) — бой.
+func _can_transit(fleet: FleetState) -> bool:
+	if fleet.leg + 2 >= fleet.path.size():
+		return false
+	var next := star_by_id(fleet.path[fleet.leg + 1])
+	return next.owner == fleet.owner 			and fleet.progress >= star_by_id(fleet.path[fleet.leg]).pos.distance_to(next.pos)
+
+
+## Встречные флоты разных игроков на одном ребре бьются 1:1; щиты в пути не действуют.
+func _clash() -> void:
+	var by_lane: Dictionary = {}  # Vector2i(a < b) -> Array флотов на ребре
+	for fleet: FleetState in fleets:
+		var a := fleet.path[fleet.leg]
+		var b := fleet.path[fleet.leg + 1]
+		var lane := Vector2i(mini(a, b), maxi(a, b))
+		if not by_lane.has(lane):
+			by_lane[lane] = []
+		(by_lane[lane] as Array).append(fleet)
+	var meetings: Array[Dictionary] = []
+	for lane: Vector2i in by_lane:
+		var list: Array = by_lane[lane]
+		if list.size() < 2:
+			continue
+		var length := star_by_id(lane.x).pos.distance_to(star_by_id(lane.y).pos)
+		for i: int in list.size():
+			var one: FleetState = list[i]
+			for j: int in range(i + 1, list.size()):
+				var two: FleetState = list[j]
+				var excess := one.progress + two.progress - length
+				# разное начало на общем ребре — встречный курс
+				if excess >= 0.0 and one.owner != two.owner and one.path[one.leg] != two.path[two.leg]:
+					meetings.append({"one": one, "two": two, "excess": excess})
+	# чем больше перехлёст, тем раньше встретились; id — чтобы порядок равных был одинаковым
+	meetings.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		if x["excess"] != y["excess"]:
+			return x["excess"] > y["excess"]
+		var first := Vector2i((x["one"] as FleetState).id, (x["two"] as FleetState).id)
+		return first < Vector2i((y["one"] as FleetState).id, (y["two"] as FleetState).id))
+	for meeting: Dictionary in meetings:
+		var one: FleetState = meeting["one"]
+		var two: FleetState = meeting["two"]
+		var lost := mini(one.count, two.count)
+		if lost <= 0:
+			continue  # один из пары уже погиб в более ранней встрече
+		one.count -= lost
+		two.count -= lost
+		var from := star_by_id(one.path[one.leg]).pos
+		var to := star_by_id(one.path[one.leg + 1]).pos
+		var along := clampf(one.progress / maxf(from.distance_to(to), 1.0), 0.0, 1.0)
+		recent_clashes.append({"pos": from.lerp(to, along), "owners": [one.owner, two.owner], "at": elapsed})
+		for fleet: FleetState in [one, two]:
+			if fleet.count == 0:
+				fleets.erase(fleet)
 
 
 ## null, если звезды нет, она чужая или команда идёт от нейтрала.

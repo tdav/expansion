@@ -4,6 +4,7 @@ class_name Balance
 const PROD := {StarState.Size.S: 0.5, StarState.Size.M: 1.0, StarState.Size.L: 1.5, StarState.Size.XL: 2.0}
 const CAP_PER_SIZE := 50  # cap = 50 * (size + 1)
 const FLEET_SPEED := 90.0  # px/с
+const CLASH_FX_TIME := 0.6  # с игрового времени: столько партия помнит встречу флотов для вспышки
 const SHIELD_MULT := [1.0, 1.5, 2.0]
 const PROD_MULT := [1.0, 1.5, 2.0]
 const UPGRADE_COST := [0, 20, 40]  # цена уровня i
