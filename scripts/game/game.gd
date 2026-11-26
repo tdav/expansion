@@ -95,6 +95,10 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	var anomaly_view := AnomalyView.new()
 	anomaly_view.bind(sim, palette)
 	world.add_child(anomaly_view)
+	# под звёздами: вспышка встречи у самой звезды не закрывает её число
+	var clash_fx := ClashFx.new()
+	clash_fx.bind(sim, palette)
+	world.add_child(clash_fx)
 	for star: StarState in sim.stars:
 		var view := StarView.new()
 		world.add_child(view)
