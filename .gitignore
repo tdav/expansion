@@ -7,3 +7,4 @@ mydocs/tasks.md
 build/
 server/**/bin/
 server/**/obj/
+mydocs/
