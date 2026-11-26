@@ -201,7 +201,8 @@ func _release(under: int, shift: bool) -> void:
 			game.issue({"t": "wpc", "p": game.local_player_id, "src": under})
 		return
 
-	if dragging:
+	# вернулись на ту же звезду — дрогнувшая мышь, а не drag: обрабатываем как клик
+	if dragging and (press_star == -1 or under != press_star):
 		if press_star == -1:
 			var rect := Rect2(game.camera.screen_to_world(press_pos), Vector2.ZERO) \
 				.expand(game.camera.screen_to_world(mouse_pos))

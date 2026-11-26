@@ -293,3 +293,10 @@ func test_ai_players_get_driver_and_act() -> void:
 func test_network_ai_only_on_host() -> void:
 	assert_eq(_random_battle(SceneRouter.Mode.NETWORK, {"net_role": "client"}).controllers.get_child_count(), 0)
 	assert_eq(_random_battle(SceneRouter.Mode.NETWORK, {"net_role": "host"}).controllers.get_child_count(), 1)
+
+
+func test_click_with_mouse_wobble_still_selects_star() -> void:
+	# курсор дрогнул дальше порога и отпущен на той же звезде — это клик, а не drag
+	_drag(_screen(0) + Vector2(-8.0, 0.0), _screen(0) + Vector2(8.0, 0.0))
+	assert_eq(game.input_controller.selection, [0] as Array[int])
+	assert_eq(commands.size(), 0)
