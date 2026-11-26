@@ -13,12 +13,13 @@ var lit: Array[float] = [0.0, 0.0, 0.0]  # 0..1 на каждую звезду
 var tween: Tween
 
 
-## 0 — поражение; победа даёт ★, ещё по одной за время и ходы (цель не задана — засчитана).
+## 0 — поражение; победа даёт ★, ещё по одной за время и ходы.
+## Правило то же, что в SaveService.record_result: цели нет — звезды нет.
 static func stars_for(won: bool, time_s: float, moves: int, challenges: Dictionary) -> int:
 	if not won:
 		return 0
-	return 1 + int(time_s <= float(challenges.get("time_s", INF))) \
-			+ int(moves <= float(challenges.get("max_moves", INF)))
+	return 1 + int(time_s <= float(challenges.get("time_s", -INF))) \
+			+ int(moves <= float(challenges.get("max_moves", -INF)))
 
 
 func _init(owner_game: Game) -> void:
@@ -64,6 +65,8 @@ func open(won: bool, stars: int, time_s: float, moves: int, delay: float) -> voi
 	title.text = "Победа!" if won else "Поражение"
 	summary.text = "Время %s    Ходов: %d" % [Hud.format_time(time_s), moves]
 	next_button.visible = won and game.next_sink.is_valid()
+	# без целей (случайная битва, сеть) звёзды не из чего набирать — ряд не рисуем
+	star_row.visible = not game.level.challenges.is_empty()
 	lit = [0.0, 0.0, 0.0]
 	# без дерева (setup до add_child) анимировать нечем
 	if not is_inside_tree():

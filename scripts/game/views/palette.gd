@@ -9,11 +9,14 @@ var colorblind: bool = false  # добавляет метки-формы вла�
 var font: FontVariation = FontVariation.new()  # Exo 2, жирный
 
 
-func _init(use_colorblind: bool = false) -> void:
+## players — участники партии: их color (из уровня) главнее цветов по умолчанию.
+func _init(use_colorblind: bool = false, players: Array[PlayerState] = []) -> void:
 	colorblind = use_colorblind
 	colors[0] = NEUTRAL
 	for i: int in PlayerState.DEFAULT_COLORS.size():
 		colors[i + 1] = Color(PlayerState.DEFAULT_COLORS[i])
+	for player: PlayerState in players:
+		colors[player.id] = player.color
 	font.base_font = FONT_FILE
 	font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
 

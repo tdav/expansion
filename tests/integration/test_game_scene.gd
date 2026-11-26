@@ -126,7 +126,31 @@ func test_stars_for_result() -> void:
 	assert_eq(ResultPanel.stars_for(true, 200.0, 30, {"time_s": 180, "max_moves": 20}), 1)
 	assert_eq(ResultPanel.stars_for(true, 100.0, 30, {"time_s": 180, "max_moves": 20}), 2)
 	assert_eq(ResultPanel.stars_for(true, 100.0, 5, {"time_s": 180, "max_moves": 20}), 3)
-	assert_eq(ResultPanel.stars_for(true, 100.0, 5, {}), 3)
+	assert_eq(ResultPanel.stars_for(true, 100.0, 5, {}), 1, "цели нет — звезды нет")
+	assert_eq(ResultPanel.stars_for(true, 100.0, 5, {"time_s": 180}), 2)
+	assert_eq(ResultPanel.stars_for(true, 100.0, 5, {"max_moves": 20}), 2)
+
+
+func test_victory_without_challenges_hides_stars() -> void:
+	var battle := _random_battle(SceneRouter.Mode.RANDOM)
+	assert_true(battle.level.challenges.is_empty())
+	battle.finish(battle.local_player_id)
+	assert_false(battle.result_panel.star_row.visible)
+	assert_eq(battle.result_panel.title.text, "Победа!")
+	assert_string_contains(battle.result_panel.summary.text, "Ходов")
+
+
+func test_palette_takes_player_color_from_level() -> void:
+	var level: LevelData = LevelIO.load_file("res://data/levels/test/duel.json")["level"]
+	level.players[0].color = Color("#00ff00")
+	var battle: Game = SCENE.instantiate()
+	add_child_autofree(battle)
+	battle.setup(level, SceneRouter.Mode.RANDOM, {})
+	battle.set_process(false)
+	assert_eq(battle.palette.color_of(1), Color("#00ff00"))
+	assert_eq(battle.palette.color_of(2), level.players[1].color)
+	assert_eq(battle.palette.color_of(0), Palette.NEUTRAL)
+	assert_true(Palette.new(true, battle.sim.players).colorblind, "метки для дальтоников включаются")
 
 
 func test_click_own_star_selects_it() -> void:
@@ -321,6 +345,16 @@ func test_campaign_victory_has_next_to_following_level() -> void:
 	var args := battle.next_sink.get_bound_arguments()
 	assert_eq((args[0] as LevelData).id, SaveService.campaign_ids[1])
 	assert_eq(args[1], SceneRouter.Mode.CAMPAIGN)
+	assert_true(battle.result_panel.star_row.visible, "у уровня кампании есть цели")
+
+
+## «Дальше» читает файл следующего id, а не всю кампанию по порядку файлов.
+func test_next_loads_following_id_only() -> void:
+	var ids := SaveService.campaign_ids
+	SaveService.campaign_ids = PackedStringArray([ids[0], ids[4]])
+	var battle := _win_campaign(0)
+	SaveService.campaign_ids = ids
+	assert_eq((battle.next_sink.get_bound_arguments()[0] as LevelData).id, ids[4])
 
 
 func test_last_campaign_level_has_no_next() -> void:

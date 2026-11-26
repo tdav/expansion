@@ -134,5 +134,6 @@ func _level() -> LevelData:
 	for id: int in [1, 2]:
 		var player := PlayerState.new()
 		player.id = id
+		player.color = Color(PlayerState.DEFAULT_COLORS[id - 1])
 		level.players.append(player)
 	return level
