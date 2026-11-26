@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="48" fill="#0B0E1A"/>
+  <!-- свечение: широкая полупрозрачная обводка под тонкой (ThorVG не умеет blur) -->
+  <polygon points="128,28 215,78 215,178 128,228 41,178 41,78" fill="none" stroke="#4FC3F7" stroke-opacity="0.22" stroke-width="22" stroke-linejoin="round"/>
+  <polygon points="128,28 215,78 215,178 128,228 41,178 41,78" fill="none" stroke="#4FC3F7" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M128 76 L176 160 L80 160 Z" fill="none" stroke="#E0F7FF" stroke-opacity="0.7" stroke-width="6" stroke-linejoin="round"/>
+  <polygon points="128,50 154,76 128,102 102,76" fill="#4FC3F7"/>
+  <polygon points="176,134 202,160 176,186 150,160" fill="#FF5CA8"/>
+  <polygon points="80,134 106,160 80,186 54,160" fill="#B6FF5C"/>
+</svg>
