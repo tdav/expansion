@@ -1,0 +1,296 @@
+{
+	"anomalies": [],
+	"challenges": {
+		"max_moves": 255,
+		"time_s": 154
+	},
+	"id": "c10",
+	"lanes": [
+		[
+			0,
+			3
+		],
+		[
+			1,
+			2
+		],
+		[
+			1,
+			4
+		],
+		[
+			1,
+			11
+		],
+		[
+			2,
+			4
+		],
+		[
+			2,
+			12
+		],
+		[
+			3,
+			9
+		],
+		[
+			3,
+			10
+		],
+		[
+			4,
+			7
+		],
+		[
+			4,
+			8
+		],
+		[
+			4,
+			11
+		],
+		[
+			5,
+			6
+		],
+		[
+			5,
+			10
+		],
+		[
+			5,
+			12
+		],
+		[
+			6,
+			9
+		],
+		[
+			6,
+			12
+		],
+		[
+			7,
+			8
+		],
+		[
+			8,
+			9
+		],
+		[
+			8,
+			12
+		]
+	],
+	"name": "Соляные огни",
+	"players": [
+		{
+			"aggression": 0.5,
+			"ai": false,
+			"color": "#4fc3f7",
+			"difficulty": "normal",
+			"id": 1,
+			"prod_bonus": 1.0,
+			"remote": false
+		},
+		{
+			"aggression": 0.55,
+			"ai": true,
+			"color": "#ef5350",
+			"difficulty": "normal",
+			"id": 2,
+			"prod_bonus": 1.0,
+			"remote": false
+		}
+	],
+	"seed": 10015,
+	"size": [
+		1600,
+		900
+	],
+	"stars": [
+		{
+			"id": 0,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				366.0,
+				116.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 1,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1160.0,
+				691.0
+			],
+			"ships": 9.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 2,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1023.0,
+				632.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 3,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				301.0,
+				261.0
+			],
+			"ships": 9.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 4,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1155.0,
+				382.0
+			],
+			"ships": 9.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 5,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				103.0,
+				722.0
+			],
+			"ships": 9.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 6,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				418.0,
+				514.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 7,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1267.0,
+				98.0
+			],
+			"ships": 13.0,
+			"size": "XL",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 8,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				815.0,
+				148.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 9,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				452.0,
+				325.0
+			],
+			"ships": 13.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 10,
+			"name": "",
+			"owner": 1,
+			"pos": [
+				133.0,
+				320.0
+			],
+			"ships": 45.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 11,
+			"name": "",
+			"owner": 2,
+			"pos": [
+				1459.0,
+				614.0
+			],
+			"ships": 30.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 12,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				773.0,
+				616.0
+			],
+			"ships": 13.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		}
+	]
+}

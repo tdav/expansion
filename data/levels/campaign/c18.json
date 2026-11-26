@@ -1,0 +1,496 @@
+{
+	"anomalies": [
+		{
+			"amount": 10.0,
+			"duration": 25.0,
+			"effect": "bonus_ships",
+			"pos": [
+				1354.0,
+				227.0
+			],
+			"spawn_at": 30.0
+		}
+	],
+	"challenges": {
+		"max_moves": 533,
+		"time_s": 217
+	},
+	"id": "c18",
+	"lanes": [
+		[
+			0,
+			3
+		],
+		[
+			0,
+			5
+		],
+		[
+			0,
+			12
+		],
+		[
+			1,
+			4
+		],
+		[
+			1,
+			9
+		],
+		[
+			1,
+			17
+		],
+		[
+			2,
+			10
+		],
+		[
+			2,
+			18
+		],
+		[
+			3,
+			4
+		],
+		[
+			3,
+			6
+		],
+		[
+			3,
+			9
+		],
+		[
+			3,
+			10
+		],
+		[
+			3,
+			14
+		],
+		[
+			4,
+			10
+		],
+		[
+			4,
+			15
+		],
+		[
+			4,
+			17
+		],
+		[
+			5,
+			6
+		],
+		[
+			5,
+			8
+		],
+		[
+			5,
+			11
+		],
+		[
+			6,
+			9
+		],
+		[
+			6,
+			13
+		],
+		[
+			7,
+			15
+		],
+		[
+			7,
+			19
+		],
+		[
+			8,
+			20
+		],
+		[
+			9,
+			13
+		],
+		[
+			10,
+			14
+		],
+		[
+			11,
+			13
+		],
+		[
+			12,
+			14
+		],
+		[
+			12,
+			20
+		],
+		[
+			14,
+			20
+		],
+		[
+			15,
+			17
+		],
+		[
+			15,
+			19
+		],
+		[
+			16,
+			18
+		],
+		[
+			16,
+			20
+		],
+		[
+			18,
+			19
+		],
+		[
+			18,
+			20
+		]
+	],
+	"name": "Блуждающий свет",
+	"players": [
+		{
+			"aggression": 0.5,
+			"ai": false,
+			"color": "#4fc3f7",
+			"difficulty": "hard",
+			"id": 1,
+			"prod_bonus": 1.0,
+			"remote": false
+		},
+		{
+			"aggression": 0.45,
+			"ai": true,
+			"color": "#ef5350",
+			"difficulty": "hard",
+			"id": 2,
+			"prod_bonus": 1.1,
+			"remote": false
+		},
+		{
+			"aggression": 0.35,
+			"ai": true,
+			"color": "#ffca28",
+			"difficulty": "hard",
+			"id": 3,
+			"prod_bonus": 1.1,
+			"remote": false
+		}
+	],
+	"seed": 18030,
+	"size": [
+		1920,
+		1080
+	],
+	"stars": [
+		{
+			"id": 0,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				590.0,
+				710.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 1,
+			"name": "",
+			"owner": 1,
+			"pos": [
+				1167.0,
+				121.0
+			],
+			"ships": 70.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 2,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1231.0,
+				793.0
+			],
+			"ships": 13.0,
+			"size": "XL",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 3,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				792.0,
+				489.0
+			],
+			"ships": 13.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 4,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1077.0,
+				384.0
+			],
+			"ships": 9.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 5,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				344.0,
+				536.0
+			],
+			"ships": 9.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 6,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				582.0,
+				356.0
+			],
+			"ships": 13.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 7,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1558.0,
+				221.0
+			],
+			"ships": 17.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 8,
+			"name": "",
+			"owner": 3,
+			"pos": [
+				103.0,
+				642.0
+			],
+			"ships": 30.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 9,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				857.0,
+				152.0
+			],
+			"ships": 9.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 10,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1030.0,
+				608.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 11,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				209.0,
+				325.0
+			],
+			"ships": 13.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 12,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				854.0,
+				827.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 13,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				203.0,
+				98.0
+			],
+			"ships": 13.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 14,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				901.0,
+				690.0
+			],
+			"ships": 13.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 15,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1387.0,
+				298.0
+			],
+			"ships": 13.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 16,
+			"name": "",
+			"owner": 2,
+			"pos": [
+				1819.0,
+				872.0
+			],
+			"ships": 30.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 17,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1320.0,
+				155.0
+			],
+			"ships": 9.0,
+			"size": "S",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 18,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1514.0,
+				803.0
+			],
+			"ships": 9.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 19,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				1666.0,
+				581.0
+			],
+			"ships": 13.0,
+			"size": "M",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		},
+		{
+			"id": 20,
+			"name": "",
+			"owner": 0,
+			"pos": [
+				924.0,
+				955.0
+			],
+			"ships": 9.0,
+			"size": "L",
+			"upgrade": "none",
+			"upgrade_level": 0,
+			"waypoint_target": -1
+		}
+	]
+}
