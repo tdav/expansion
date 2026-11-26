@@ -1,0 +1,37 @@
+# Ассеты Expansion: источники и лицензии
+
+Из оригинальной игры Little Stars и её трейлера ничего не взято; подражания конкретным трекам нет.
+
+## Музыка (`assets/music/`)
+
+| Файл | Название и автор | Источник | Лицензия | Изменения |
+|---|---|---|---|---|
+| `menu.ogg` | «Exploration Theme», Cleyton Kauffman (https://soundcloud.com/cleytonkauffman) | https://opengameart.org/content/exploration-theme (файл `exploration_theme.zip` → `Exploration Theme.wav`) | CC0 1.0 | усиление +7,10 дБ (−18 LUFS), перекодировано в Ogg Vorbis q5, метаданные убраны |
+| `battle.ogg` | «Claimed by the Void» (loop), vitalezzz | https://opengameart.org/content/claimed-by-the-void (файл `claimed_by_the_void_loop.flac`) | CC0 1.0 | усиление −8,10 дБ (−18 LUFS), перекодировано в Ogg Vorbis q5, метаданные убраны |
+| `finale.ogg` | «Space Battle», MintoDog | https://opengameart.org/content/space-battle (файл `space_battle_bpm130_0.ogg`) | CC0 1.0 | усиление −6,50 дБ (−18 LUFS), перекодировано в Ogg Vorbis q5, метаданные убраны |
+
+CC0 не требует указания авторства; авторы названы из благодарности.
+Все треки зациклены авторами, длина при перекодировании не меняется (в Godot включить `loop`).
+
+## Звуковые эффекты (`assets/sfx/`)
+
+Все сгенерированы `tools/sfx_gen/gen.py` (процедурный синтез, собственная работа проекта, CC0 1.0). −14 LUFS, WAV 44,1 кГц, 16 бит, моно.
+
+| Файл | Источник | Лицензия | Что это |
+|---|---|---|---|
+| `select.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `select` | CC0 1.0 | двойной колокольчик |
+| `send.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `send` (seed 7) | CC0 1.0 | whoosh из фильтрованного шума |
+| `capture.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `capture` | CC0 1.0 | арпеджио до мажор |
+| `lose.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `lose` | CC0 1.0 | низкий тон со скольжением вниз |
+| `deny.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `deny` | CC0 1.0 | два коротких низких гудка |
+| `victory.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `victory` | CC0 1.0 | фанфары |
+| `defeat.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `defeat` | CC0 1.0 | нисходящий ход и ля-минорный аккорд |
+| `click.wav` | сгенерировано `tools/sfx_gen/gen.py`, функция `click` | CC0 1.0 | клик интерфейса |
+
+## Пересборка
+
+```powershell
+python tools/sfx_gen/gen.py --music <папка с оригиналами>
+```
+
+Без `--music` пересоздаются только эффекты. Оригиналы треков в репозиторий не входят; `.zip` нужно предварительно распаковать, а `space_battle_bpm130_0.ogg` сохранить как `space_battle_bpm130.ogg`.
