@@ -35,3 +35,9 @@ python tools/sfx_gen/gen.py --music <папка с оригиналами>
 ```
 
 Без `--music` пересоздаются только эффекты. Оригиналы треков в репозиторий не входят; `.zip` нужно предварительно распаковать, а `space_battle_bpm130_0.ogg` сохранить как `space_battle_bpm130.ogg`.
+
+## Шрифты (`assets/fonts/`)
+
+| Файл | Название и автор | Источник | Лицензия | Изменения |
+|---|---|---|---|---|
+| `Exo2-Variable.ttf` | Exo 2, The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0) | https://github.com/google/fonts/tree/main/ofl/exo2 (файл `Exo2[wght].ttf`) | SIL OFL 1.1, текст — `assets/fonts/OFL.txt` | только переименован |

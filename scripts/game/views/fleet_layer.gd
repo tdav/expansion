@@ -1,0 +1,103 @@
+class_name FleetLayer extends Node2D
+## Флоты: рой светящихся точек (MultiMeshInstance2D на игрока) и число у головы.
+
+const DOT_SIZE := 11.0
+const MAX_DOTS_PER_FLEET := 300  # число у головы показывает полный размер
+const SWARM_LENGTH := 90.0  # px хвоста при полном рое
+const SWARM_WIDTH := 16.0
+const FONT_SIZE := 20
+
+var sim: Sim
+var palette: Palette = Palette.new()
+var swarms: Dictionary = {}  # owner -> MultiMeshInstance2D
+var labels: Array[Dictionary] = []  # {"pos": Vector2, "owner": int, "count": int}
+var dot_texture: GradientTexture2D = GradientTexture2D.new()
+var additive: CanvasItemMaterial = CanvasItemMaterial.new()
+var dots_drawn: int = 0
+
+
+func _init() -> void:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 1.0])
+	gradient.colors = PackedColorArray([Color.WHITE, Color(1.0, 1.0, 1.0, 0.9), Color(1.0, 1.0, 1.0, 0.25), Color(1.0, 1.0, 1.0, 0.0)])
+	dot_texture.gradient = gradient
+	dot_texture.fill = GradientTexture2D.FILL_RADIAL
+	dot_texture.fill_from = Vector2(0.5, 0.5)
+	dot_texture.fill_to = Vector2(1.0, 0.5)
+	dot_texture.width = 32
+	dot_texture.height = 32
+	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+
+
+func bind(game_sim: Sim) -> void:
+	sim = game_sim
+	refresh()
+
+
+## Вызывать каждый кадр после sim.step() или apply_snapshot().
+func refresh() -> void:
+	if sim == null:
+		return
+	var positions: Dictionary = {}
+	for star: StarState in sim.stars:
+		positions[star.id] = star.pos
+	var points: Dictionary = {}  # owner -> PackedVector2Array
+	labels.clear()
+	dots_drawn = 0
+	for fleet: FleetState in sim.fleets:
+		if fleet.count <= 0 or fleet.leg + 1 >= fleet.path.size():
+			continue
+		var from: Vector2 = positions[fleet.path[fleet.leg]]
+		var to: Vector2 = positions[fleet.path[fleet.leg + 1]]
+		var dir := from.direction_to(to)
+		var side := dir.orthogonal()
+		var travelled := minf(fleet.progress, from.distance_to(to))
+		var dots := mini(fleet.count, MAX_DOTS_PER_FLEET)
+		var tail := minf(SWARM_LENGTH, 12.0 + dots * 1.5)
+		var list: PackedVector2Array = points.get(fleet.owner, PackedVector2Array())
+		for i: int in dots:
+			# Детерминированный разброс по номеру точки; фаза от progress заставляет рой «дышать»
+			var back := fposmod(i * 0.61803, 1.0)
+			var phase := fposmod(sin(i * 12.9898 + fleet.id * 78.233) * 43758.5453, 1.0) * TAU
+			var wobble := sin(phase + fleet.progress * 0.07)
+			var along := maxf(travelled - back * tail + cos(phase * 3.0 + fleet.progress * 0.05) * 4.0, 0.0)
+			list.append(from + dir * along + side * wobble * SWARM_WIDTH * (1.0 - back * 0.6))
+		points[fleet.owner] = list
+		dots_drawn += dots
+		labels.append({"pos": from + dir * travelled, "owner": fleet.owner, "count": fleet.count})
+
+	for owner: int in points:
+		if not swarms.has(owner):
+			var instance := MultiMeshInstance2D.new()
+			instance.multimesh = MultiMesh.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2.ONE * DOT_SIZE
+			instance.multimesh.mesh = quad
+			instance.texture = dot_texture
+			instance.material = additive
+			instance.show_behind_parent = true  # числа из _draw() — поверх роя
+			add_child(instance)
+			swarms[owner] = instance
+	for owner: int in swarms:
+		var swarm: MultiMeshInstance2D = swarms[owner]
+		var list: PackedVector2Array = points.get(owner, PackedVector2Array())
+		swarm.modulate = palette.color_of(owner).lightened(0.15)
+		# Буфер растёт запасом по 256, чтобы не пересоздаваться каждый кадр
+		if swarm.multimesh.instance_count < list.size():
+			swarm.multimesh.instance_count = (list.size() / 256 + 1) * 256
+		swarm.multimesh.visible_instance_count = list.size()
+		for i: int in list.size():
+			swarm.multimesh.set_instance_transform_2d(i, Transform2D(0.0, list[i]))
+	queue_redraw()
+
+
+func _draw() -> void:
+	for label: Dictionary in labels:
+		var owner: int = label["owner"]
+		var text := str(label["count"])
+		var width := palette.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE).x
+		var baseline: Vector2 = label["pos"] + Vector2(-width / 2.0, -SWARM_WIDTH - 6.0)
+		draw_string_outline(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, 6, Color(0.035, 0.047, 0.09))
+		draw_string(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, palette.color_of(owner).lightened(0.45))
+		if palette.colorblind:
+			palette.draw_mark(self, owner, baseline + Vector2(-11.0, -FONT_SIZE * 0.35), 6.0)
