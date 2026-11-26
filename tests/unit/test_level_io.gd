@@ -116,7 +116,7 @@ func test_rejects_broken_json_and_wrong_types() -> void:
 		["stars", [{"id": 0, "pos": ["a", 0], "size": "S"}]],
 		["stars", [{"id": 0, "pos": [0, 0], "size": "S", "ships": "много"}]],
 		["stars", [{"id": 0, "pos": [0, 0], "size": "S", "upgrade": "laser"}]],
-		["stars", [{"id": 0, "pos": [0, 0], "size": "S", "upgrade_level": 3}]],
+		["stars", [{"id": 0, "pos": [0, 0], "size": "S", "upgrade_level": 4}]],
 		["stars", [{"id": 0, "pos": [0, 0], "size": "S", "waypoint_target": 42}]],
 		["lanes", {}], ["lanes", [[0]]], ["lanes", [["0", 1]]], ["lanes", [[0, 0]]], ["lanes", [[0, 1], [1, 0]]],
 		["size", [800]], ["size", "big"], ["id", 5], ["seed", "x"],

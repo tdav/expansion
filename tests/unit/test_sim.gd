@@ -161,7 +161,7 @@ func test_set_and_clear_waypoint_validation() -> void:
 	assert_eq(sim.stars[0].waypoint_target, -1)
 
 
-func test_upgrade_cost_deducted_and_max_level_2() -> void:
+func test_upgrade_cost_deducted_per_level() -> void:
 	var sim := _sim([1, 2], 100.0)
 	assert_true(sim.cmd_upgrade(1, 0, StarState.Upgrade.PROD))
 	assert_eq(sim.stars[0].ships, 80.0)
@@ -169,7 +169,7 @@ func test_upgrade_cost_deducted_and_max_level_2() -> void:
 	assert_true(sim.cmd_upgrade(1, 0, StarState.Upgrade.PROD))
 	assert_eq(sim.stars[0].ships, 40.0)
 	assert_eq(sim.stars[0].upgrade_level, 2)
-	assert_false(sim.cmd_upgrade(1, 0, StarState.Upgrade.PROD), "максимум 2")
+	assert_false(sim.cmd_upgrade(1, 0, StarState.Upgrade.PROD), "на 3-й уровень не хватает")
 	assert_eq(sim.stars[0].ships, 40.0)
 
 

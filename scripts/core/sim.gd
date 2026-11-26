@@ -15,7 +15,8 @@ class_name Sim extends RefCounted
 ##
 ## Снимок: {"v":1,"t":elapsed,"stars":[StarState.to_dict()],"fleets":[FleetState.to_dict()],
 ##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()],
-##          "clashes":[{"pos":[x,y],"owners":[a,b],"at":t}]}  — необязательное: в старом снимке его нет
+##          "clashes":[{"pos":[x,y],"owners":[a,b],"at":t}],"pulses":[{"star":id,"at":t}]}
+## — clashes, pulses и поля звёзд kind/pair/phase необязательны: в старом снимке их нет
 ## — ключи moves строковые (JSON).
 ## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
 ## звёзды берутся из уровня (незнакомые пропускаются), негодный снимок отбрасывается (false).
@@ -41,6 +42,8 @@ var accumulator: float = 0.0  # реальное время, ещё не оты�
 ## Недавние встречи флотов для вспышки: {"pos": Vector2, "owners": [a, b], "at": elapsed}.
 ## Список, а не сигнал: сетевой клиент партию не считает и узнаёт о встрече только из снимка.
 var recent_clashes: Array[Dictionary] = []
+## Недавние импульсы пульсаров: {"star": id, "at": elapsed}; живут столько же, сколько встречи.
+var recent_pulses: Array[Dictionary] = []
 
 
 ## Копирует состояние уровня: партия не меняет LevelData.
@@ -53,6 +56,7 @@ static func from_level(level: LevelData) -> Sim:
 	for lane: Vector2i in level.lanes:
 		sim.graph.add_lane(lane.x, lane.y)
 	sim.anomalies = Anomaly.from_level(level)
+	sim._link_warps()
 	return sim
 
 
@@ -94,7 +98,8 @@ func cmd_send(player_id: int, src_ids: PackedInt32Array, dst: int, pct: float) -
 
 func cmd_set_waypoint(player_id: int, src: int, dst: int) -> bool:
 	var star := _own_star(player_id, src)
-	if is_over or star == null or src == dst or path_for(player_id, src, dst).is_empty():
+	# закрытый сейчас блокиратор вейпоинту не помеха: пересылка начнётся, когда он откроется
+	if is_over or star == null or src == dst or path_for(player_id, src, dst, true).is_empty():
 		return false
 	star.waypoint_target = dst
 	moves[player_id] = moves_of(player_id) + 1
@@ -161,14 +166,35 @@ func apply_command(cmd: Dictionary) -> bool:
 
 
 ## Кратчайший путь через звёзды игрока; пустой, если пути (или звезды) нет.
-func path_for(player_id: int, src: int, dst: int) -> PackedInt32Array:
+## Рёбра, закрытые сейчас блокираторами, непроходимы, если не ignore_blockers.
+func path_for(player_id: int, src: int, dst: int, ignore_blockers: bool = false) -> PackedInt32Array:
 	var positions: Dictionary = {}
+	var by_id: Dictionary = {}
 	for star: StarState in stars:
 		positions[star.id] = star.pos
+		by_id[star.id] = star
 	if not positions.has(src) or not positions.has(dst):
 		return PackedInt32Array()
+	var open := func(a: int, b: int) -> bool:
+		return Balance.blocker_open(by_id[a], elapsed) and Balance.blocker_open(by_id[b], elapsed)
 	return graph.shortest_path(src, dst, positions,
-		func(id: int) -> bool: return star_by_id(id).owner == player_id)
+		func(id: int) -> bool: return (by_id[id] as StarState).owner == player_id,
+		Callable() if ignore_blockers else open)
+
+
+## Игровое время полёта по пути: с учётом ловушек; варп мгновенный.
+func path_time(path: PackedInt32Array) -> float:
+	var time := 0.0
+	for i: int in range(1, path.size()):
+		var a := star_by_id(path[i - 1])
+		var b := star_by_id(path[i])
+		time += _leg_length(a, b) / (Balance.FLEET_SPEED * Balance.lane_speed_mult(a, b))
+	return time
+
+
+## false, пока хотя бы один из концов — закрытый блокиратор.
+func lane_open(a: int, b: int) -> bool:
+	return Balance.blocker_open(star_by_id(a), elapsed) and Balance.blocker_open(star_by_id(b), elapsed)
 
 
 ## null, если звезды нет.
@@ -216,6 +242,7 @@ func to_snapshot() -> Dictionary:
 		"anomalies": anomalies.map(func(a: Anomaly) -> Dictionary: return a.to_dict()),
 		"clashes": recent_clashes.map(func(c: Dictionary) -> Dictionary:
 			return {"pos": [c["pos"].x, c["pos"].y], "owners": c["owners"].duplicate(), "at": c["at"]}),
+		"pulses": recent_pulses.map(func(p: Dictionary) -> Dictionary: return p.duplicate()),
 	}
 
 
@@ -256,7 +283,12 @@ func apply_snapshot(s: Dictionary) -> bool:
 			and rows.call(s.get("players"), {"id": whole, "color": html, "ai": flag, "difficulty": text,
 				"aggression": number, "remote": flag, "prod_bonus": number}) \
 			and rows.call(s.get("anomalies", []), {"pos": point, "lane": point, "spawn_at": number,
-				"duration": number, "amount": whole, "taken_by": whole}) 				and rows.call(s.get("clashes", []), {"pos": point, "owners": pair, "at": number})):
+				"duration": number, "amount": whole, "taken_by": whole}) 				and rows.call(s.get("clashes", []), {"pos": point, "owners": pair, "at": number}) \
+			and rows.call(s.get("pulses", []), {"star": whole, "at": number}) \
+			and (s["stars"] as Array).all(func(d: Dictionary) -> bool:
+				var kind: Variant = d.get("kind", "normal")
+				return kind is String and StarState.KIND_NAMES.has(kind) \
+						and whole.call(d.get("pair", -1)) and number.call(d.get("phase", 0)))):
 		return false
 	elapsed = float(s["t"])
 	for d: Dictionary in s["stars"]:
@@ -266,6 +298,10 @@ func apply_snapshot(s: Dictionary) -> bool:
 			continue
 		for key: String in ["pos", "size", "owner", "ships", "upgrade", "upgrade_level", "waypoint_target", "name"]:
 			star.set(key, fresh.get(key))
+		for key: String in ["kind", "pair", "phase"]:
+			if d.has(key):
+				star.set(key, fresh.get(key))
+	_link_warps()
 	fleets.clear()
 	for d: Dictionary in s["fleets"]:
 		fleets.append(FleetState.from_dict(d))
@@ -283,16 +319,26 @@ func apply_snapshot(s: Dictionary) -> bool:
 	for d: Dictionary in s.get("clashes", []):
 		recent_clashes.append({"pos": Vector2(float(d["pos"][0]), float(d["pos"][1])),
 				"owners": [int(d["owners"][0]), int(d["owners"][1])], "at": float(d["at"])})
+	recent_pulses.clear()
+	for d: Dictionary in s.get("pulses", []):
+		recent_pulses.append({"star": int(d["star"]), "at": float(d["at"])})
 	is_over = false
 	accumulator = 0.0
 	return true
 
 
 func _tick(dt: float) -> void:
+	var before := elapsed
 	elapsed += dt
 	for star: StarState in stars:
 		_produce(star, dt)
 	_move_fleets(dt)
+	for star: StarState in stars:
+		if star.kind == StarState.Kind.PULSAR and floorf((before + star.phase) / Balance.PULSAR_PERIOD) \
+				!= floorf((elapsed + star.phase) / Balance.PULSAR_PERIOD):
+			_pulse(star)
+	recent_pulses = recent_pulses.filter(
+			func(p: Dictionary) -> bool: return elapsed - float(p["at"]) <= Balance.CLASH_FX_TIME)
 	recent_clashes = recent_clashes.filter(
 			func(c: Dictionary) -> bool: return elapsed - float(c["at"]) <= Balance.CLASH_FX_TIME)
 	var winner_id := winner()
@@ -326,9 +372,10 @@ func _produce(star: StarState, dt: float) -> void:
 func _move_fleets(dt: float) -> void:
 	for fleet: FleetState in fleets:
 		var before := fleet.progress
-		fleet.progress += Balance.FLEET_SPEED * dt
-		Anomaly.pass_fleet(anomalies, fleet, star_by_id(fleet.path[fleet.leg]),
-				star_by_id(fleet.path[fleet.leg + 1]), before, fleet.progress, elapsed)
+		var from := star_by_id(fleet.path[fleet.leg])
+		var to := star_by_id(fleet.path[fleet.leg + 1])
+		fleet.progress += Balance.FLEET_SPEED * Balance.lane_speed_mult(from, to) * dt
+		Anomaly.pass_fleet(anomalies, fleet, from, to, before, fleet.progress, elapsed)
 	# встречи проверяются и до пересадки (на старом ребре), и после неё (на новом)
 	var moved := true
 	while moved:
@@ -340,18 +387,23 @@ func _move_fleets(dt: float) -> void:
 			var from := star_by_id(fleet.path[fleet.leg])
 			var via := star_by_id(fleet.path[fleet.leg + 1])
 			fleet.leg += 1
-			fleet.progress -= from.pos.distance_to(via.pos)
-			Anomaly.pass_fleet(anomalies, fleet, via, star_by_id(fleet.path[fleet.leg + 1]),
-					0.0, fleet.progress, elapsed)
+			var after := star_by_id(fleet.path[fleet.leg + 1])
+			# остаток шага пройден уже со скоростью нового ребра
+			fleet.progress = (fleet.progress - _leg_length(from, via)) \
+					* Balance.lane_speed_mult(via, after) / Balance.lane_speed_mult(from, via)
+			Anomaly.pass_fleet(anomalies, fleet, via, after, 0.0, fleet.progress, elapsed)
 			moved = true
 	# копия: обработчики сигналов могут запускать новые флоты во время обхода
 	for fleet: FleetState in fleets.duplicate():
 		var from := star_by_id(fleet.path[fleet.leg])
 		var next := star_by_id(fleet.path[fleet.leg + 1])
 		# звезда могла стать своей только что, от прибытия соседа: транзит будет в следующем тике
-		if fleet.progress < from.pos.distance_to(next.pos) or _can_transit(fleet):
+		if fleet.progress < _leg_length(from, next) or _can_transit(fleet):
 			continue
 		fleets.erase(fleet)
+		# партнёра захватили, пока флот входил в варп: атаковать через варп нельзя, флот остаётся
+		if graph.warps.get(from.id, -1) == next.id and next.owner != fleet.owner:
+			next = from
 		var old_owner := next.owner
 		Battle.arrive(next, fleet.owner, fleet.count)
 		if next.owner != old_owner:
@@ -359,12 +411,52 @@ func _move_fleets(dt: float) -> void:
 
 
 ## Долетел до звезды, за которой есть ещё ребро. Транзит только через свою звезду;
-## чужая (в том числе захваченная в пути) — бой.
+## чужая (в том числе захваченная в пути) — бой. Перед ребром, закрытым блокиратором, и перед
+## варпом в чужой телепорт флот дальше не идёт и вливается в гарнизон.
 func _can_transit(fleet: FleetState) -> bool:
 	if fleet.leg + 2 >= fleet.path.size():
 		return false
+	var from := star_by_id(fleet.path[fleet.leg])
 	var next := star_by_id(fleet.path[fleet.leg + 1])
-	return next.owner == fleet.owner 			and fleet.progress >= star_by_id(fleet.path[fleet.leg]).pos.distance_to(next.pos)
+	if next.owner != fleet.owner or fleet.progress < _leg_length(from, next):
+		return false
+	var after := star_by_id(fleet.path[fleet.leg + 2])
+	if graph.warps.get(next.id, -1) == after.id:
+		return after.owner == fleet.owner
+	return lane_open(next.id, after.id)
+
+
+## Длина участка пути; варп между телепортами пары — 0.
+func _leg_length(a: StarState, b: StarState) -> float:
+	return 0.0 if graph.warps.get(a.id, -1) == b.id else a.pos.distance_to(b.pos)
+
+
+## graph.warps по звёздам — после загрузки уровня и снимка.
+func _link_warps() -> void:
+	graph.warps.clear()
+	for star: StarState in stars:
+		var other := star_by_id(star.pair)
+		if star.kind == StarState.Kind.TELEPORT and other != null and other != star \
+				and other.kind == StarState.Kind.TELEPORT and other.pair == star.id:
+			graph.warps[star.id] = other.id
+
+
+## Импульс бьёт всех: гарнизон пульсара и флоты на его рёбрах не дальше PULSAR_RADIUS.
+func _pulse(star: StarState) -> void:
+	star.ships -= floorf(star.ships * Balance.PULSAR_LOSS)
+	for fleet: FleetState in fleets.duplicate():
+		var a := star_by_id(fleet.path[fleet.leg])
+		var b := star_by_id(fleet.path[fleet.leg + 1])
+		var length := _leg_length(a, b)
+		if (a != star and b != star) or length <= 0.0:
+			continue
+		var at := a.pos.lerp(b.pos, clampf(fleet.progress / length, 0.0, 1.0))
+		if at.distance_to(star.pos) > Balance.PULSAR_RADIUS:
+			continue
+		fleet.count -= floori(fleet.count * Balance.PULSAR_LOSS)
+		if fleet.count <= 0:
+			fleets.erase(fleet)
+	recent_pulses.append({"star": star.id, "at": elapsed})
 
 
 ## Встречные флоты разных игроков на одном ребре бьются 1:1; щиты в пути не действуют.
@@ -373,6 +465,8 @@ func _clash() -> void:
 	for fleet: FleetState in fleets:
 		var a := fleet.path[fleet.leg]
 		var b := fleet.path[fleet.leg + 1]
+		if graph.warps.get(a, -1) == b:
+			continue  # варп мгновенный: встретиться в нём нельзя
 		var lane := Vector2i(mini(a, b), maxi(a, b))
 		if not by_lane.has(lane):
 			by_lane[lane] = []

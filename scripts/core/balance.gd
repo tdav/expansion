@@ -5,9 +5,15 @@ const PROD := {StarState.Size.S: 0.5, StarState.Size.M: 1.0, StarState.Size.L: 1
 const CAP_PER_SIZE := 50  # cap = 50 * (size + 1)
 const FLEET_SPEED := 90.0  # px/с
 const CLASH_FX_TIME := 0.6  # с игрового времени: столько партия помнит встречу флотов для вспышки
-const SHIELD_MULT := [1.0, 1.5, 2.0]
-const PROD_MULT := [1.0, 1.5, 2.0]
-const UPGRADE_COST := [0, 20, 40]  # цена уровня i
+const SHIELD_MULT := [1.0, 1.5, 2.0, 2.5]
+const PROD_MULT := [1.0, 1.5, 2.0, 2.5]
+const UPGRADE_COST := [0, 20, 40, 60]  # цена уровня i
+const PULSAR_PERIOD := 20.0  # с игрового времени между импульсами
+const PULSAR_LOSS := 0.3  # доля гарнизона и флотов, с округлением вниз
+const PULSAR_RADIUS := 180.0  # px: дальше флоты на рёбрах пульсара не задевает
+const TRAP_SPEED_MULT := 0.5
+const BLOCKER_OPEN := 15.0  # с: цикл начинается открытым
+const BLOCKER_CLOSED := 8.0
 const GAME_SPEED_MIN := 0.5
 const GAME_SPEED_MAX := 3.0
 const GAME_SPEED_STEP := 0.25
@@ -30,3 +36,21 @@ static func production(star: StarState, prod_bonus: float = 1.0) -> float:
 
 static func shield_mult(star: StarState) -> float:
 	return SHIELD_MULT[star.upgrade_level] if star.upgrade == StarState.Upgrade.SHIELD else 1.0
+
+
+## Все звёзды, кроме блокиратора, открыты всегда; t — игровое время (Sim.elapsed).
+static func blocker_open(star: StarState, t: float) -> bool:
+	return star.kind != StarState.Kind.BLOCKER \
+			or fposmod(t + star.phase, BLOCKER_OPEN + BLOCKER_CLOSED) < BLOCKER_OPEN
+
+
+## Секунд до следующего импульса; INF, если звезда не пульсар.
+static func pulsar_time_to_pulse(star: StarState, t: float) -> float:
+	if star.kind != StarState.Kind.PULSAR:
+		return INF
+	return PULSAR_PERIOD - fposmod(t + star.phase, PULSAR_PERIOD)
+
+
+## Множитель скорости флота на ребре a — b.
+static func lane_speed_mult(a: StarState, b: StarState) -> float:
+	return TRAP_SPEED_MULT if a.kind == StarState.Kind.TRAP or b.kind == StarState.Kind.TRAP else 1.0

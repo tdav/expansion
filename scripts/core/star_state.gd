@@ -3,9 +3,11 @@ class_name StarState extends RefCounted
 
 enum Size { S, M, L, XL }
 enum Upgrade { NONE, SHIELD, PROD }
+enum Kind { NORMAL, PULSAR, TELEPORT, TRAP, BLOCKER }
 
 const SIZE_NAMES: Array[String] = ["S", "M", "L", "XL"]
 const UPGRADE_NAMES: Array[String] = ["none", "shield", "prod"]
+const KIND_NAMES: Array[String] = ["normal", "pulsar", "teleport", "trap", "blocker"]
 
 var id: int = 0
 var pos: Vector2 = Vector2.ZERO
@@ -16,6 +18,9 @@ var upgrade: Upgrade = Upgrade.NONE
 var upgrade_level: int = 0
 var waypoint_target: int = -1
 var name: String = ""
+var kind: Kind = Kind.NORMAL
+var pair: int = -1  # id парного телепорта; -1 у остальных
+var phase: float = 0.0  # сдвиг цикла пульсара и блокиратора, с
 
 
 func to_dict() -> Dictionary:
@@ -29,6 +34,9 @@ func to_dict() -> Dictionary:
 		"upgrade_level": upgrade_level,
 		"waypoint_target": waypoint_target,
 		"name": name,
+		"kind": KIND_NAMES[kind],
+		"pair": pair,
+		"phase": phase,
 	}
 
 
@@ -45,4 +53,7 @@ static func from_dict(d: Dictionary) -> StarState:
 	s.upgrade_level = int(d.get("upgrade_level", 0))
 	s.waypoint_target = int(d.get("waypoint_target", -1))
 	s.name = d.get("name", "")
+	s.kind = maxi(KIND_NAMES.find(d.get("kind", "normal")), 0) as Kind
+	s.pair = int(d.get("pair", -1))
+	s.phase = float(d.get("phase", 0))
 	return s

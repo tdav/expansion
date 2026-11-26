@@ -1,0 +1,22 @@
+{
+	"id": "special",
+	"name": "Тест особых звёзд",
+	"size": [1920, 1080],
+	"seed": 1,
+	"players": [
+		{"id": 1, "ai": false},
+		{"id": 2, "ai": true, "difficulty": "normal", "aggression": 0.5}
+	],
+	"stars": [
+		{"id": 0, "pos": [200, 540], "size": "L", "owner": 1, "ships": 30},
+		{"id": 1, "pos": [1720, 540], "size": "L", "owner": 2, "ships": 30},
+		{"id": 2, "pos": [560, 300], "size": "M", "owner": 0, "ships": 15, "kind": "teleport", "pair": 5},
+		{"id": 3, "pos": [560, 780], "size": "S", "owner": 0, "ships": 8, "kind": "trap"},
+		{"id": 4, "pos": [960, 540], "size": "XL", "owner": 0, "ships": 35, "kind": "pulsar", "phase": 4},
+		{"id": 5, "pos": [1360, 300], "size": "M", "owner": 0, "ships": 15, "kind": "teleport", "pair": 2},
+		{"id": 6, "pos": [1360, 780], "size": "M", "owner": 0, "ships": 15, "kind": "blocker", "phase": 2}
+	],
+	"lanes": [[0, 2], [0, 3], [2, 4], [3, 4], [4, 5], [4, 6], [5, 1], [6, 1]],
+	"anomalies": [],
+	"challenges": {"time_s": 180, "max_moves": 20}
+}

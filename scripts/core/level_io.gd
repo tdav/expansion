@@ -3,8 +3,10 @@ class_name LevelIO
 ## {"id","name","size":[w,h],"seed",
 ##  "players":[{"id":1..4,"ai",["difficulty","aggression","color","remote","prod_bonus"]}],
 ##  "stars":[{"id","pos":[x,y],"size":"S|M|L|XL","owner","ships",
-##            ["upgrade":"none|shield|prod","upgrade_level":0..2,"waypoint_target","name"]}],
+##            ["upgrade":"none|shield|prod","upgrade_level":0..3,"waypoint_target","name",
+##             "kind":"normal|pulsar|teleport|trap|blocker","pair":id,"phase":с]}],
 ##  "lanes":[[a,b]], "anomalies":[{...}], "challenges":{"time_s","max_moves"}}
+## Телепорты — только взаимными парами (pair), без обычного ребра между собой; pair есть только у них.
 
 
 ## Возвращает {"ok": bool, "level": LevelData|null, "errors": PackedStringArray}.
@@ -57,6 +59,8 @@ static func parse(text: String) -> Dictionary:
 
 	var star_ids: Dictionary = {}
 	var waypoints: Array[Vector2i] = []
+	var teleports: Dictionary = {}  # id телепорта -> pair
+	var paired: Array[Vector2i] = []  # (звезда, pair) там, где pair задан
 	var stars: Variant = data.get("stars")
 	if not stars is Array or (stars as Array).is_empty():
 		errors.append("в уровне нет звёзд (stars)")
@@ -88,6 +92,18 @@ static func parse(text: String) -> Dictionary:
 				errors.append("звезда %d: неверный upgrade_level %s" % [sid, str(upgrade_level)])
 			if not s.get("name", "") is String:
 				errors.append("звезда %d: name должно быть строкой" % sid)
+			var kind: Variant = s.get("kind", "normal")
+			if not kind is String or not StarState.KIND_NAMES.has(kind):
+				errors.append("звезда %d: неизвестный тип '%s'" % [sid, str(kind)])
+			elif kind == "teleport":
+				teleports[sid] = -1
+			var pair: Variant = s.get("pair", -1)
+			if not is_int(pair):
+				errors.append("звезда %d: pair должен быть целым" % sid)
+			elif int(pair) != -1:
+				paired.append(Vector2i(sid, int(pair)))
+			if not is_number(s.get("phase", 0)):
+				errors.append("звезда %d: phase должно быть числом" % sid)
 			var target: Variant = s.get("waypoint_target", -1)
 			if not is_int(target):
 				errors.append("звезда %d: waypoint_target должен быть целым" % sid)
@@ -96,6 +112,15 @@ static func parse(text: String) -> Dictionary:
 	for waypoint: Vector2i in waypoints:
 		if not star_ids.has(waypoint.y):
 			errors.append("звезда %d: вейпоинт на несуществующую звезду %d" % [waypoint.x, waypoint.y])
+	for entry: Vector2i in paired:
+		if teleports.has(entry.x):
+			teleports[entry.x] = entry.y
+		else:
+			errors.append("звезда %d: pair бывает только у телепорта" % entry.x)
+	for sid: int in teleports:
+		var other: int = teleports[sid]
+		if other == sid or teleports.get(other, -1) != sid:
+			errors.append("телепорт %d: нужна взаимная пара с другим телепортом (pair)" % sid)
 
 	var lanes: Array[Vector2i] = []
 	var raw_lanes: Variant = data.get("lanes", [])
@@ -115,6 +140,8 @@ static func parse(text: String) -> Dictionary:
 				errors.append("ребро [%d, %d]: нет звезды %d" % [a, b, b])
 			if a == b:
 				errors.append("ребро [%d, %d]: петля" % [a, b])
+			elif teleports.get(a, -1) == b:
+				errors.append("ребро [%d, %d]: между телепортами пары обычного ребра не бывает" % [a, b])
 			if lanes.has(lane):
 				errors.append("повтор ребра [%d, %d]" % [a, b])
 			lanes.append(lane)
