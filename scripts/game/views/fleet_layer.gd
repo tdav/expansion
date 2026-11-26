@@ -6,11 +6,12 @@ const MAX_DOTS_PER_FLEET := 300  # число у головы показывае
 const SWARM_LENGTH := 90.0  # px хвоста при полном рое
 const SWARM_WIDTH := 16.0
 const FONT_SIZE := 20
+const LABEL_MERGE := 150.0  # px: соседние флоты одного перехода подписываются одним числом
 
 var sim: Sim
 var palette: Palette = Palette.new()
 var swarms: Dictionary = {}  # owner -> MultiMeshInstance2D
-var labels: Array[Dictionary] = []  # {"pos": Vector2, "owner": int, "count": int}
+var labels: Array[Dictionary] = []  # {"pos","tail": Vector2, "key": Vector3i, "owner","count": int}
 var dot_texture: GradientTexture2D = GradientTexture2D.new()
 var additive: CanvasItemMaterial = CanvasItemMaterial.new()
 var dots_drawn: int = 0
@@ -64,7 +65,18 @@ func refresh() -> void:
 			list.append(from + dir * along + side * wobble * SWARM_WIDTH * (1.0 - back * 0.6))
 		points[fleet.owner] = list
 		dots_drawn += dots
-		labels.append({"pos": from + dir * travelled, "owner": fleet.owner, "count": fleet.count})
+		# Поток вейпоинта — цепочка мелких флотов: одно общее число вместо ряби из «1»
+		var head := from + dir * travelled
+		var key := Vector3i(fleet.owner, fleet.path[fleet.leg], fleet.path[fleet.leg + 1])
+		var merged := false
+		for label: Dictionary in labels:
+			if label["key"] == key and (label["tail"] as Vector2).distance_to(head) <= LABEL_MERGE:
+				label["count"] = int(label["count"]) + fleet.count
+				label["tail"] = head
+				merged = true
+				break
+		if not merged:
+			labels.append({"pos": head, "tail": head, "key": key, "owner": fleet.owner, "count": fleet.count})
 
 	for owner: int in points:
 		if not swarms.has(owner):

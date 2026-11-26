@@ -37,6 +37,8 @@ func _ready() -> void:
 	if not OS.has_feature("web"):
 		button(buttons, "Выход", get_tree().quit)
 	AudioService.play_music(&"menu")
+	column.modulate.a = 0.0
+	create_tween().tween_property(column, "modulate:a", 1.0, FADE_TIME * 2.0)
 
 
 ## Из главного меню возвращаться некуда: Esc ничего не делает.

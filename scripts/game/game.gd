@@ -37,6 +37,7 @@ var lane_view: LaneView
 var fleet_layer: FleetLayer
 var star_views: Dictionary = {}  # id звезды -> StarView
 var overlay: GameOverlay
+var fx: GameFx
 var camera: CameraRig
 var input_controller: InputController
 var hud: Hud
@@ -88,6 +89,8 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 		world.add_child(view)
 		view.bind(star, palette)
 		star_views[star.id] = view
+	fx = GameFx.new()
+	world.add_child(fx)
 	overlay = GameOverlay.new()
 	overlay.game = self
 	world.add_child(overlay)
@@ -111,6 +114,7 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	sim.star_captured.connect(_on_star_captured)
 	sim.fleet_launched.connect(_on_fleet_launched)
 	sim.game_over.connect(finish)
+	fx.setup(self)
 	camera.fit()
 	if is_inside_tree():
 		camera.make_current()
@@ -141,6 +145,7 @@ func deny(star_id: int) -> void:
 	Events.deny.emit()
 	if star_views.has(star_id):
 		(star_views[star_id] as StarView).flash(LOSS_COLOR)
+		(star_views[star_id] as StarView).blink_number()
 
 
 func set_speed(value: float) -> void:

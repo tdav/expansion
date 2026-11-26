@@ -79,10 +79,10 @@ func _draw() -> void:
 				ships += floori(sim.star_by_id(src).ships * game.send_pct)
 				# первый путь подсвечивает LaneView, остальные дорисовываем здесь
 				if path != game.lane_view.path:
-					var points := PackedVector2Array()
-					for id: int in path:
-						points.append(sim.star_by_id(id).pos)
-					draw_polyline(points, Color(own.lightened(0.3), 0.6), 3.0, true)
+					for leg: int in path.size() - 1:
+						var from := sim.star_by_id(path[leg])
+						var to := sim.star_by_id(path[leg + 1])
+						_link(from, to.pos, StarView.RADII[to.size], Color(own.lightened(0.3), 0.6), 3.0)
 			var star := sim.star_by_id(target)
 			if reachable and controller.press_action != &"waypoint":
 				_text(star.pos + Vector2(0.0, -StarView.RADII[star.size] - 36.0), "→ %d" % ships, own.lightened(0.5), 26)
@@ -91,7 +91,7 @@ func _draw() -> void:
 				_cross(star.pos + Vector2(0.0, -StarView.RADII[star.size] - 34.0), 1.0)
 		elif controller.dragging:
 			for src: int in sources:
-				draw_line(sim.star_by_id(src).pos, mouse, Color(own.lightened(0.4), 0.6), 2.0, true)
+				_link(sim.star_by_id(src), mouse, 0.0, Color(own.lightened(0.4), 0.6), 2.0)
 
 	if controller.dragging and controller.press_star == -1 and controller.press_action == &"select":
 		var rect := Rect2(game.camera.screen_to_world(controller.press_pos), Vector2.ZERO).expand(mouse)
@@ -104,6 +104,15 @@ func _draw() -> void:
 		var left := float(item["left"]) / POPUP_TIME
 		var pos: Vector2 = item["pos"]
 		_text(pos + Vector2(0.0, -70.0 - (1.0 - left) * 40.0), item["text"], Color(item["color"] as Color, left), 24)
+
+
+## Линия превью от края звезды, чтобы не перечёркивать числа кораблей.
+func _link(from: StarState, to: Vector2, to_radius: float, color: Color, width: float) -> void:
+	var start := StarView.RADII[from.size] + 4.0
+	var end := to_radius + 4.0 if to_radius > 0.0 else 0.0
+	if from.pos.distance_to(to) <= start + end:
+		return
+	draw_line(from.pos.move_toward(to, start), to.move_toward(from.pos, end), color, width, true)
 
 
 func _cross(pos: Vector2, alpha: float) -> void:
