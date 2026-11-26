@@ -47,11 +47,11 @@ func refresh() -> void:
 	var reach := StarView.RADII[star.size] * game.camera.zoom.x + GAP
 	for i: int in KINDS.size():
 		var level := star.upgrade_level + 1 if star.upgrade == KINDS[i] else 1
-		var price := "цена %d" % Balance.UPGRADE_COST[mini(level, Balance.UPGRADE_COST.size() - 1)]
+		var price := "ур. %d · цена %d" % [level, Balance.UPGRADE_COST[mini(level, Balance.UPGRADE_COST.size() - 1)]]
 		if star.upgrade != StarState.Upgrade.NONE and star.upgrade != KINDS[i]:
 			price = "занято другим"
 		elif level >= Balance.UPGRADE_COST.size():
-			price = "максимум"
+			price = "максимум (ур. %d)" % star.upgrade_level
 		buttons[i].text = "%s\n%s" % [TITLES[i], price]
 		var button_size := buttons[i].size
 		buttons[i].position = center + Vector2(-reach - button_size.x if i == 0 else reach, -button_size.y / 2.0)

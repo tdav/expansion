@@ -48,6 +48,8 @@ func _draw() -> void:
 		if path.is_empty():
 			path = PackedInt32Array([star.id, star.waypoint_target])
 		for leg: int in path.size() - 1:
+			if sim.graph.warps.get(path[leg], -1) == path[leg + 1]:
+				continue  # варп показывает дуга телепорт-пары
 			var from := sim.star_by_id(path[leg])
 			var to := sim.star_by_id(path[leg + 1])
 			var dir := from.pos.direction_to(to.pos)
@@ -80,6 +82,8 @@ func _draw() -> void:
 				# первый путь подсвечивает LaneView, остальные дорисовываем здесь
 				if path != game.lane_view.path:
 					for leg: int in path.size() - 1:
+						if sim.graph.warps.get(path[leg], -1) == path[leg + 1]:
+							continue
 						var from := sim.star_by_id(path[leg])
 						var to := sim.star_by_id(path[leg + 1])
 						_link(from, to.pos, StarView.RADII[to.size], Color(own.lightened(0.3), 0.6), 3.0)

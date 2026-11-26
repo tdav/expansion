@@ -3,6 +3,8 @@ class_name Palette extends RefCounted
 
 const NEUTRAL := Color("#9e9e9e")
 const FONT_FILE := preload("res://assets/fonts/Exo2-Variable.ttf")
+## Цвета типов особых звёзд по StarState.Kind. Тип различим и без цвета — по форме.
+const KIND_COLORS: Array[Color] = [NEUTRAL, Color("#fff4c2"), Color("#1de9c6"), Color("#b2ff59"), Color("#ff9140")]
 
 var colors: Dictionary = {}  # owner -> Color
 var colorblind: bool = false  # добавляет метки-формы владельца

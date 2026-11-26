@@ -88,6 +88,11 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	lane_view = LaneView.new()
 	world.add_child(lane_view)
 	lane_view.bind(sim)
+	var special_lanes := SpecialLaneView.new()
+	special_lanes.bind(sim, palette)
+	# за родителем: подсветка пути из LaneView должна лежать поверх штрихов особых рёбер
+	special_lanes.show_behind_parent = true
+	lane_view.add_child(special_lanes)
 	fleet_layer = FleetLayer.new()
 	fleet_layer.palette = palette
 	world.add_child(fleet_layer)
@@ -99,11 +104,17 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	var clash_fx := ClashFx.new()
 	clash_fx.bind(sim, palette)
 	world.add_child(clash_fx)
+	var pulse_fx := PulseFx.new()
+	pulse_fx.bind(sim)
+	world.add_child(pulse_fx)
 	for star: StarState in sim.stars:
 		var view := StarView.new()
 		world.add_child(view)
 		view.bind(star, palette)
 		star_views[star.id] = view
+	var special_stars := SpecialStarView.new()
+	special_stars.bind(sim, palette)
+	world.add_child(special_stars)
 	fx = GameFx.new()
 	world.add_child(fx)
 	overlay = GameOverlay.new()

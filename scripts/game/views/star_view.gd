@@ -159,8 +159,24 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([top + Vector2(-9.0, 6.0), top, top + Vector2(9.0, 6.0)]),
 					color.lightened(0.5), 2.5, true)
 
+	# Высший уровень апгрейда: узлы на внешней рамке щита или залитая «корона» над шевронами.
+	if star.upgrade_level >= Balance.UPGRADE_COST.size() - 1:
+		var bright := color.lightened(0.7)
+		if star.upgrade == StarState.Upgrade.SHIELD:
+			var reach := radius + 11.0 + (star.upgrade_level - 1) * 7.0
+			for i: int in 6:
+				draw_circle(Vector2.from_angle(TAU * i / 6.0) * reach, 4.0, bright, true, -1.0, true)
+		elif star.upgrade == StarState.Upgrade.PROD:
+			var top := Vector2(0.0, -radius - 21.0 - (star.upgrade_level - 1) * 8.0)
+			draw_colored_polygon(PackedVector2Array([top + Vector2(-8.0, 3.0), top + Vector2(0.0, -8.0),
+					top + Vector2(8.0, 3.0)]), bright)
+
 	# Наведение: яркая сплошная обводка с широким ореолом, «садится» на звезду.
 	if hovered:
+		# у пульсара видно, докуда достаёт импульс
+		if star.kind == StarState.Kind.PULSAR:
+			draw_circle(Vector2.ZERO, Balance.PULSAR_RADIUS,
+					Color(Palette.KIND_COLORS[star.kind], 0.35 * hover_mix), false, 1.5, true)
 		var reach := radius + 8.0 + (1.0 - hover_mix) * 10.0
 		draw_circle(Vector2.ZERO, reach + 2.0, Color(color.lightened(0.4), 0.28 * hover_mix), false, 11.0, true)
 		draw_circle(Vector2.ZERO, reach, Color(color.lightened(0.75), hover_mix), false, 3.0, true)

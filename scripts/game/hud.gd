@@ -12,6 +12,7 @@ var forces: Control = Control.new()
 var pct_buttons: Array[Button] = []
 var tooltip: PanelContainer = PanelContainer.new()
 var tooltip_label: Label
+var tooltip_star_id: int = -1  # id звезды, чей тултип сейчас на экране; -1 — тултипа нет
 
 
 static func make_theme(font: Font) -> Theme:
@@ -138,17 +139,10 @@ func refresh() -> void:
 	var star := sim.star_by_id(game.input_controller.hovered)
 	tooltip.visible = star != null and game.state != Game.State.VICTORY and game.state != Game.State.DEFEAT \
 			and game.upgrade_menu.star_id == -1 and not game.pause_menu.visible
+	tooltip_star_id = star.id if tooltip.visible else -1
 	if not tooltip.visible:
 		return
-	var bonus := 1.0
-	for player: PlayerState in sim.players:
-		if player.id == star.owner:
-			bonus = player.prod_bonus
-	var kinds: Array[String] = ["нет", "щит", "производство"]
-	var upgrade := kinds[star.upgrade] + (" %d" % star.upgrade_level if star.upgrade_level > 0 else "")
-	var title := star.name if not star.name.is_empty() else "Звезда %s" % StarState.SIZE_NAMES[star.size]
-	tooltip_label.text = "%s\nКорабли: %d / %d\nПрирост: %.1f/с\nАпгрейд: %s" % [
-			title, floori(star.ships), int(Balance.cap(star)), Balance.production(star, bonus), upgrade]
+	tooltip_label.text = tooltip_text_for(star)
 	tooltip.reset_size()
 	var anchor := game.camera.world_to_screen(star.pos)
 	var shift := (StarView.RADII[star.size] + 16.0) * game.camera.zoom.x
@@ -159,6 +153,39 @@ func refresh() -> void:
 	if spot.y + tooltip.size.y > view.y:
 		spot.y = anchor.y - shift - tooltip.size.y
 	tooltip.position = spot
+
+
+## Текст тултипа звезды на текущий момент партии. У особой звезды вторая и третья строки —
+## тип с таймером и правило типа.
+func tooltip_text_for(star: StarState) -> String:
+	var sim := game.sim
+	var bonus := 1.0
+	for player: PlayerState in sim.players:
+		if player.id == star.owner:
+			bonus = player.prod_bonus
+	var lines: PackedStringArray = [star.name if not star.name.is_empty() \
+			else "Звезда %s" % StarState.SIZE_NAMES[star.size]]
+	match star.kind:
+		StarState.Kind.PULSAR:
+			lines.append("Пульсар: импульс через %d с" % ceili(Balance.pulsar_time_to_pulse(star, sim.elapsed)))
+			lines.append("Бьёт всех рядом: −%d%% кораблей" % roundi(Balance.PULSAR_LOSS * 100.0))
+		StarState.Kind.TELEPORT:
+			lines.append("Телепорт")
+			lines.append("Мгновенный проход к паре, если обе ваши")
+		StarState.Kind.TRAP:
+			lines.append("Ловушка")
+			lines.append("Корабли на её маршрутах летят вдвое медленнее")
+		StarState.Kind.BLOCKER:
+			var open := Balance.blocker_open(star, sim.elapsed)
+			lines.append("Блокиратор: %s через %d с" % ["открыт, закроется" if open else "закрыт, откроется",
+					ceili(SpecialStarView.blocker_time_to_change(star, sim.elapsed))])
+			lines.append("Пока закрыт, по его маршрутам не отправить")
+	var kinds: Array[String] = ["нет", "щит", "производство"]
+	var upgrade := kinds[star.upgrade] + (" %d" % star.upgrade_level if star.upgrade_level > 0 else "")
+	lines.append("Корабли: %d / %d" % [floori(star.ships), int(Balance.cap(star))])
+	lines.append("Прирост: %.1f/с" % Balance.production(star, bonus))
+	lines.append("Апгрейд: %s" % upgrade)
+	return "\n".join(lines)
 
 
 ## Доля кораблей каждого игрока (на звёздах и в полёте).
