@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/unit/router_stub/game_stub.gd" id="1"]
+
+[node name="GameStub" type="Node"]
+script = ExtResource("1")
