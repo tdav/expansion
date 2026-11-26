@@ -184,3 +184,234 @@ func test_right_click_requests_star_menu() -> void:
 	watch_signals(preview)
 	_click(preview, preview.to_screen(preview.level.stars[4].pos), MOUSE_BUTTON_RIGHT)
 	assert_signal_emitted_with_parameters(preview, "star_menu_requested", [4])
+
+
+# --- Особые звёзды ---
+
+func _special_params(map_seed: int, special: MapGen.Specials, star_count: int = 20, player_count: int = 2) -> MapGen.Params:
+	var p := _params(map_seed, star_count, player_count)
+	p.special_stars = special
+	return p
+
+
+func _specials(level: LevelData) -> Array:
+	return level.stars.filter(func(s: StarState) -> bool: return s.kind != StarState.Kind.NORMAL)
+
+
+## id звезды -> число рёбер от source.
+func _steps(level: LevelData, source: int) -> Dictionary:
+	var graph := _graph(level)
+	var steps: Dictionary = {source: 0}
+	var queue: Array[int] = [source]
+	var head := 0
+	while head < queue.size():
+		for next: int in graph.neighbors(queue[head]):
+			if not steps.has(next):
+				steps[next] = int(steps[queue[head]]) + 1
+				queue.append(next)
+		head += 1
+	return steps
+
+
+func _path_length(level: LevelData, from: int, to: int) -> float:
+	var positions: Dictionary = {}
+	for star: StarState in level.stars:
+		positions[star.id] = star.pos
+	var path := _graph(level).shortest_path(from, to, positions, func(_id: int) -> bool: return true)
+	var length := 0.0
+	for i: int in path.size() - 1:
+		length += (positions[path[i]] as Vector2).distance_to(positions[path[i + 1]])
+	return length
+
+
+func test_special_none_has_only_normal() -> void:
+	for map_seed: int in 20:
+		var level := MapGen.generate(_special_params(map_seed, MapGen.Specials.NONE))
+		assert_eq(_specials(level).size(), 0, "seed %d" % map_seed)
+		assert_eq(LevelIO.to_json(level), LevelIO.to_json(MapGen.generate(_params(map_seed))), "NONE — значение по умолчанию")
+
+
+func test_special_few_ratio() -> void:
+	for player_count: int in [2, 3, 4]:
+		for star_count: int in [20, 40]:
+			for map_seed: int in 20:
+				for entry: Array in [[MapGen.Specials.FEW, 0.1], [MapGen.Specials.MANY, 0.2]]:
+					var level := MapGen.generate(_special_params(map_seed, entry[0], star_count, player_count))
+					var message := "seed %d, звёзд %d, игроков %d, режим %d" % [map_seed, star_count, player_count, entry[0]]
+					assert_eq(_specials(level).size(), roundi(level.stars.size() * float(entry[1])), message)
+
+
+func test_specials_stay_away_from_starts() -> void:
+	for map_seed: int in 30:
+		var level := MapGen.generate(_special_params(map_seed, MapGen.Specials.MANY, 30, 3))
+		for start: StarState in level.stars.filter(func(s: StarState) -> bool: return s.owner != 0):
+			assert_eq(start.kind, StarState.Kind.NORMAL, "seed %d: старт обычный" % map_seed)
+			var steps := _steps(level, start.id)
+			for star: StarState in _specials(level):
+				assert_gte(int(steps[star.id]), 2, "seed %d: звезда %d у старта %d" % [map_seed, star.id, start.id])
+
+
+func test_special_kinds_and_phases() -> void:
+	var kinds: Dictionary = {}
+	var shifted := 0
+	for map_seed: int in 30:
+		for star: StarState in _specials(MapGen.generate(_special_params(map_seed, MapGen.Specials.MANY, 30))):
+			kinds[star.kind] = true
+			var period := 0.0
+			if star.kind == StarState.Kind.PULSAR:
+				period = Balance.PULSAR_PERIOD
+			elif star.kind == StarState.Kind.BLOCKER:
+				period = Balance.BLOCKER_OPEN + Balance.BLOCKER_CLOSED
+			assert_between(star.phase, 0.0, period, "seed %d, звезда %d" % [map_seed, star.id])
+			if star.phase > 0.0:
+				shifted += 1
+	assert_eq(kinds.size(), 4, "встречаются все четыре типа")
+	assert_gt(shifted, 0)
+
+
+func test_teleports_in_mutual_pairs() -> void:
+	var pairs := 0
+	for player_count: int in [2, 3, 4]:
+		for map_seed: int in 40:
+			var level := MapGen.generate(_special_params(map_seed, MapGen.Specials.MANY, 30, player_count))
+			assert_true(LevelIO.parse(LevelIO.to_json(level))["ok"], "seed %d" % map_seed)
+			var teleports := level.stars.filter(func(s: StarState) -> bool: return s.kind == StarState.Kind.TELEPORT)
+			if teleports.is_empty():
+				continue
+			assert_eq(teleports.size(), 2, "seed %d: одна пара" % map_seed)
+			pairs += 1
+			var a: StarState = teleports[0]
+			var b: StarState = teleports[1]
+			assert_eq([a.pair, b.pair], [b.id, a.id], "seed %d: пара взаимна" % map_seed)
+			# У самой удалённой по пути пары стартов каждому концу ближе свой старт
+			var starts := level.stars.filter(func(s: StarState) -> bool: return s.owner != 0)
+			var far: Array[int] = []
+			var far_length := -1.0
+			for first: StarState in starts:
+				for second: StarState in starts:
+					if first.id >= second.id:
+						continue
+					var length := _path_length(level, first.id, second.id)
+					if length > far_length:
+						far = [first.id, second.id]
+						far_length = length
+			var lean_a := _path_length(level, a.id, far[0]) - _path_length(level, a.id, far[1])
+			var lean_b := _path_length(level, b.id, far[0]) - _path_length(level, b.id, far[1])
+			assert_lt(lean_a * lean_b, 0.0, "seed %d: концы в разных половинах" % map_seed)
+	assert_gt(pairs, 20, "пары должны встречаться часто")
+
+
+func test_fairness_with_specials_100_seeds() -> void:
+	for player_count: int in [2, 3, 4]:
+		for special: MapGen.Specials in [MapGen.Specials.FEW, MapGen.Specials.MANY]:
+			for map_seed: int in SEEDS:
+				var level := MapGen.generate(_special_params(map_seed, special, 20, player_count))
+				assert_lte(MapGen.fairness(level), 0.1, "seed %d, игроков %d, режим %d" % [map_seed, player_count, special])
+
+
+func test_fairness_weighs_special_stars() -> void:
+	var level := MapGen.generate(_params(1))
+	var first: StarState = level.stars.filter(func(s: StarState) -> bool: return s.owner == 1)[0]
+	var second: StarState = level.stars.filter(func(s: StarState) -> bool: return s.owner == 2)[0]
+	# Радиус 0: в ценности только сами старты (оба L)
+	assert_eq(MapGen.fairness(level, 0), 0.0)
+	for kind: StarState.Kind in [StarState.Kind.PULSAR, StarState.Kind.TRAP, StarState.Kind.BLOCKER, StarState.Kind.TELEPORT]:
+		first.kind = kind
+		second.kind = StarState.Kind.NORMAL
+		assert_gt(MapGen.fairness(level, 0), 0.0, "тип %d меняет ценность старта" % kind)
+		second.kind = kind
+		assert_eq(MapGen.fairness(level, 0), 0.0, "одинаковые типы — снова поровну")
+	assert_gt(MapGen.KIND_WEIGHTS[StarState.Kind.TELEPORT], 1.0, "телепорт ценнее обычной звезды")
+	assert_lt(MapGen.KIND_WEIGHTS[StarState.Kind.PULSAR], 1.0, "пульсар дешевле обычной звезды")
+
+
+func test_same_seed_same_specials() -> void:
+	var first := LevelIO.to_json(MapGen.generate(_special_params(7, MapGen.Specials.MANY)))
+	assert_eq(LevelIO.to_json(MapGen.generate(_special_params(7, MapGen.Specials.MANY))), first)
+	assert_ne(LevelIO.to_json(MapGen.generate(_special_params(8, MapGen.Specials.MANY))), first)
+
+
+# --- Правка особых звёзд в окне MapGen ---
+
+## Звезда, не соединённая с from обычным ребром и не из skip.
+func _unconnected(preview: MapPreview, from: int, skip: int = -1) -> int:
+	for id: int in preview.level.stars.size():
+		if id != from and id != skip and not preview.level.lanes.has(Vector2i(mini(from, id), maxi(from, id))):
+			return id
+	return -1
+
+
+func test_set_kind_resets_phase() -> void:
+	var preview := _preview()
+	var star := preview.level.stars[3]
+	preview.set_kind(3, StarState.Kind.PULSAR)
+	assert_eq(star.kind, StarState.Kind.PULSAR)
+	star.phase = 5.0
+	preview.set_kind(3, StarState.Kind.NORMAL)
+	assert_eq([star.kind, star.phase], [StarState.Kind.NORMAL, 0.0])
+
+
+func test_set_teleport_pair_is_mutual_and_drops_lane() -> void:
+	var preview := _preview()
+	var lane: Vector2i = preview.level.lanes[0]
+	preview.set_teleport_pair(lane.x, lane.y)
+	assert_false(preview.level.lanes.has(lane), "обычного ребра между парой быть не должно")
+	assert_eq(preview.level.stars[lane.x].pair, lane.y)
+	assert_eq(preview.level.stars[lane.y].pair, lane.x)
+	preview.toggle_lane(lane.x, lane.y)
+	assert_false(preview.level.lanes.has(lane), "ребро между парой не создаётся")
+
+
+func test_repair_teleport_frees_old_partner() -> void:
+	var preview := _preview()
+	var second := _unconnected(preview, 0)
+	var third := _unconnected(preview, 0, second)
+	preview.set_teleport_pair(0, second)
+	preview.set_teleport_pair(0, third)
+	assert_eq([preview.level.stars[second].kind, preview.level.stars[second].pair], [StarState.Kind.NORMAL, -1])
+	preview.set_kind(third, StarState.Kind.TRAP)
+	assert_eq([preview.level.stars[0].kind, preview.level.stars[0].pair], [StarState.Kind.NORMAL, -1])
+	assert_eq(preview.level.stars[third].pair, -1)
+
+
+func test_remove_star_remaps_teleport_pair() -> void:
+	var preview := _preview()
+	preview.set_teleport_pair(4, 6)
+	preview.remove_star(2)
+	assert_eq([preview.level.stars[3].pair, preview.level.stars[5].pair], [5, 3])
+	preview.remove_star(5)
+	assert_eq([preview.level.stars[3].kind, preview.level.stars[3].pair], [StarState.Kind.NORMAL, -1])
+
+
+func test_click_picks_teleport_pair() -> void:
+	var preview := _preview()
+	var second := _unconnected(preview, 0)
+	preview.pick_pair(0)
+	_click(preview, preview.to_screen(preview.level.stars[second].pos))
+	assert_eq(preview.level.stars[0].pair, second)
+	assert_eq(preview.pair_source_id, -1)
+	assert_eq(preview.drag_id, -1, "клик выбора пары не тащит звезду")
+
+
+func test_mapgen_window_generates_selected_specials() -> void:
+	var app := MapGenApp.new()
+	add_child_autofree(app)
+	assert_eq(_specials(app.preview.level).size(), 0)
+	app.special_option.select(MapGen.Specials.MANY)
+	app.generate()
+	assert_eq(_specials(app.preview.level).size(), 4)
+	app.menu_star_id = 0
+	app.set_star_kind(StarState.Kind.TRAP)
+	assert_eq(app.preview.level.stars[0].kind, StarState.Kind.TRAP)
+
+
+func test_random_battle_has_special_stars_option() -> void:
+	var screen: Node = (load("res://scenes/menus/RandomBattle.tscn") as PackedScene).instantiate()
+	add_child_autofree(screen)
+	var option: OptionButton = screen.get("special_option")
+	assert_eq(option.item_count, 3)
+	var preview: MapPreview = screen.get("preview")
+	assert_eq(_specials(preview.level).size(), 0)
+	option.select(MapGen.Specials.MANY)
+	option.item_selected.emit(MapGen.Specials.MANY)
+	assert_eq(_specials(preview.level).size(), 4)

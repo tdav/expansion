@@ -7,6 +7,8 @@ const DIFFICULTY_TITLES: Array[String] = ["Лёгкая", "Средняя", "С�
 const MAX_GARRISON := 9999
 const MENU_GARRISON := 0
 const MENU_DELETE := 1
+# По порядку StarState.Kind: id пункта меню = тип
+const KIND_TITLES: Array[String] = ["Обычная", "Пульсар", "Телепорт — выбрать пару…", "Ловушка", "Блокиратор"]
 
 var preview: MapPreview = MapPreview.new()
 var seed_box: SpinBox
@@ -18,6 +20,7 @@ var width_box: SpinBox
 var height_box: SpinBox
 var density_slider: HSlider = HSlider.new()
 var difficulty_option: OptionButton = OptionButton.new()
+var special_option: OptionButton = OptionButton.new()
 var fairness_label: Label = Label.new()
 var status_label: Label = Label.new()
 var open_dialog: FileDialog
@@ -25,6 +28,7 @@ var save_dialog: FileDialog
 var star_menu: PopupMenu = PopupMenu.new()
 var size_menu: PopupMenu = PopupMenu.new()
 var owner_menu: PopupMenu = PopupMenu.new()
+var kind_menu: PopupMenu = PopupMenu.new()
 var garrison_popup: PopupPanel = PopupPanel.new()
 var garrison_box: SpinBox = SpinBox.new()
 var menu_star_id: int = -1
@@ -67,6 +71,10 @@ func _ready() -> void:
 		difficulty_option.add_item(title)
 	difficulty_option.select(PlayerState.Difficulty.NORMAL)
 	_row(grid, "Сложность ИИ", difficulty_option)
+	for title: String in MapGen.SPECIAL_TITLES:
+		special_option.add_item(title)
+	special_option.select(MapGen.Specials.NONE)
+	_row(grid, "Особые звёзды", special_option)
 
 	random_seed_check.text = "NEW берёт новый seed"
 	random_seed_check.button_pressed = true
@@ -79,7 +87,7 @@ func _ready() -> void:
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(status_label)
 	var hint := Label.new()
-	hint.text = "Тащить — переместить звезду\nПКМ — размер, владелец, гарнизон, удалить\nShift+клик по двум звёздам — ребро"
+	hint.text = "Тащить — переместить звезду\nПКМ — тип, размер, владелец, гарнизон, удалить\nShift+клик по двум звёздам — ребро"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate.a = 0.6
 	hint.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
@@ -106,6 +114,7 @@ func generate() -> void:
 	p.map_size = Vector2i(int(width_box.value), int(height_box.value))
 	p.lane_density = density_slider.value
 	p.difficulty = difficulty_option.selected as PlayerState.Difficulty
+	p.special_stars = special_option.selected
 	preview.level = MapGen.generate(p)
 	var placed := preview.level.stars.size()
 	refresh_info()
@@ -158,6 +167,8 @@ func show_star_menu(star_id: int) -> void:
 	for player: PlayerState in preview.level.players:
 		owner_menu.add_radio_check_item("Игрок %d" % player.id, player.id)
 	owner_menu.set_item_checked(owner_menu.get_item_index(star.owner), true)
+	for i: int in kind_menu.item_count:
+		kind_menu.set_item_checked(i, i == star.kind)
 	# Подокна встроены в главное окно, поэтому позиция — в координатах вьюпорта
 	star_menu.position = Vector2i(get_global_mouse_position())
 	star_menu.reset_size()
@@ -174,6 +185,15 @@ func set_star_owner(player_id: int) -> void:
 	preview.changed()
 
 
+## Телепорту нужна пара, поэтому он применяется только после клика по второй звезде.
+func set_star_kind(kind: int) -> void:
+	if kind != StarState.Kind.TELEPORT:
+		preview.set_kind(menu_star_id, kind as StarState.Kind)
+		return
+	preview.pick_pair(menu_star_id)
+	_show_result("Щёлкните по второй звезде пары (мимо звёзд — отмена).", PackedStringArray())
+
+
 func set_star_garrison(ships: float) -> void:
 	preview.star_by_id(menu_star_id).ships = ships
 	preview.changed()
@@ -184,7 +204,11 @@ func _build_star_menu() -> void:
 		size_menu.add_radio_check_item(SIZE_MENU_NAMES[i], i)
 	size_menu.id_pressed.connect(set_star_size)
 	owner_menu.id_pressed.connect(set_star_owner)
+	for i: int in KIND_TITLES.size():
+		kind_menu.add_radio_check_item(KIND_TITLES[i], i)
+	kind_menu.id_pressed.connect(set_star_kind)
 	# id подменю задаём явно, иначе они совпадут с id обычных пунктов
+	star_menu.add_submenu_node_item("Тип", kind_menu, 12)
 	star_menu.add_submenu_node_item("Размер", size_menu, 10)
 	star_menu.add_submenu_node_item("Владелец", owner_menu, 11)
 	star_menu.add_item("Гарнизон…", MENU_GARRISON)

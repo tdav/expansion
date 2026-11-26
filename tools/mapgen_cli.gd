@@ -1,18 +1,20 @@
 extends SceneTree
 ## Массовая генерация карт:
-##   godot --headless --path . -s tools/mapgen_cli.gd -- --seed N --stars K --players P --out file.json [--count C]
+##   godot --headless --path . -s tools/mapgen_cli.gd -- --seed N --stars K --players P --out file.json [--count C] [--special none|few|many]
 ## При --count C пишет file_001.json … file_00C.json с seed N, N+1, …
 ## Относительный путь считается от папки проекта.
 
-const USAGE := "использование: -- --out file.json [--seed N] [--stars K] [--players 2..4] [--count C]"
+const USAGE := "использование: -- --out file.json [--seed N] [--stars K] [--players 2..4] [--count C] [--special none|few|many]"
+const SPECIAL_NAMES: Array[String] = ["none", "few", "many"]  # по порядку MapGen.Specials
 
 
 func _initialize() -> void:
-	var options: Dictionary = {"--seed": "1", "--stars": "20", "--players": "2", "--count": "", "--out": ""}
+	var options: Dictionary = {"--seed": "1", "--stars": "20", "--players": "2", "--count": "", "--out": "", "--special": "none"}
 	var args := OS.get_cmdline_user_args()
 	for i: int in range(0, args.size(), 2):
 		var key := args[i]
-		if not options.has(key) or i + 1 >= args.size() or (key != "--out" and not args[i + 1].is_valid_int()):
+		var numeric := key != "--out" and key != "--special"
+		if not options.has(key) or i + 1 >= args.size() or (numeric and not args[i + 1].is_valid_int()):
 			_fail("неверный аргумент %s\n%s" % [key, USAGE])
 			return
 		options[key] = args[i + 1]
@@ -21,7 +23,8 @@ func _initialize() -> void:
 	var stars := int(options["--stars"] as String)
 	var batch: bool = options["--count"] != ""
 	var count := int(options["--count"] as String) if batch else 1
-	if out.is_empty() or players < 2 or players > 4 or stars < players or count < 1:
+	var special := SPECIAL_NAMES.find(options["--special"] as String)
+	if special == -1 or out.is_empty() or players < 2 or players > 4 or stars < players or count < 1:
 		_fail(USAGE)
 		return
 	var directory := out.get_base_dir()
@@ -33,6 +36,7 @@ func _initialize() -> void:
 		p.seed = int(options["--seed"] as String) + i
 		p.star_count = stars
 		p.player_count = players
+		p.special_stars = special
 		var level := MapGen.generate(p)
 		var path := out
 		if batch:
@@ -45,7 +49,8 @@ func _initialize() -> void:
 		if error != OK:
 			_fail("не удалось сохранить %s: %s" % [path, error_string(error)])
 			return
-		print("%s: seed %d, звёзд %d, разница стартов %.1f %%" % [path, p.seed, level.stars.size(), MapGen.fairness(level) * 100.0])
+		var specials := level.stars.filter(func(s: StarState) -> bool: return s.kind != StarState.Kind.NORMAL).size()
+		print("%s: seed %d, звёзд %d (особых %d), разница стартов %.1f %%" % [path, p.seed, level.stars.size(), specials, MapGen.fairness(level) * 100.0])
 		if level.stars.size() < stars:
 			print("  внимание: поместилось только %d звёзд из %d" % [level.stars.size(), stars])
 	quit(0)

@@ -3,6 +3,13 @@ class_name MapGen
 ## -> максимально удалённые старты -> выравнивание размеров звёзд -> гарнизоны нейтралов.
 ## Один и тот же Params даёт один и тот же уровень.
 
+enum Specials { NONE, FEW, MANY }
+
+const SPECIAL_TITLES: Array[String] = ["Нет", "Мало", "Много"]
+const SPECIAL_SHARE: Array[float] = [0.0, 0.1, 0.2]  # доля особых звёзд по Specials
+const SPECIAL_MIN_STEPS := 2  # особая звезда не ближе стольких рёбер от любого старта
+# Вес производства звезды в оценке честности, по StarState.Kind: обычная, пульсар, телепорт, ловушка, блокиратор
+const KIND_WEIGHTS: Array[float] = [1.0, 0.5, 1.5, 0.75, 0.75]
 const MIN_DISTANCE := 140.0
 const MARGIN := 90          # отступ звёзд от края карты, px
 const EDGE_CLEARANCE := 50.0  # добавочное ребро не проходит ближе этого к посторонней звезде
@@ -25,6 +32,7 @@ class Params:
 	var lane_density: float = 0.5  # 0 = остов RNG, 1 = почти Delaunay
 	var difficulty: PlayerState.Difficulty = PlayerState.Difficulty.NORMAL
 	var human_players: int = 1
+	var special_stars: int = Specials.NONE
 
 
 ## Звёзд может оказаться меньше star_count, если они не помещаются на карте.
@@ -36,7 +44,11 @@ static func generate(p: MapGen.Params) -> LevelData:
 	# Нечестную раскладку выбрасываем и берём следующую из того же потока случайных чисел
 	for attempt: int in MAX_ATTEMPTS:
 		var level := _attempt(p, rng)
+		# Раскладка, где поместились не все особые звёзды, хуже любой полной
 		var score := fairness(level)
+		var normal := level.stars.filter(func(s: StarState) -> bool: return s.kind == StarState.Kind.NORMAL).size()
+		if level.stars.size() - normal < roundi(level.stars.size() * SPECIAL_SHARE[p.special_stars]):
+			score += 1.0
 		if score < best_score:
 			best = level
 			best_score = score
@@ -46,7 +58,8 @@ static func generate(p: MapGen.Params) -> LevelData:
 
 
 ## Относительная разница «ценности» у стартов: (макс - мин) / макс, 0..1.
-## Ценность игрока — суммарное производство звёзд не дальше radius_steps рёбер от его звёзд.
+## Ценность игрока — суммарное производство звёзд не дальше radius_steps рёбер от его звёзд,
+## особые звёзды берутся с весом KIND_WEIGHTS.
 static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 	if level.players.size() < 2:
 		return 0.0
@@ -62,7 +75,7 @@ static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 		var value := 0.0
 		for star: StarState in level.stars:
 			if near.has(star.id) and near[star.id] <= radius_steps:
-				value += Balance.PROD[star.size]
+				value += Balance.PROD[star.size] * KIND_WEIGHTS[star.kind]
 		low = minf(low, value)
 		high = maxf(high, value)
 	return 1.0 if high <= 0.0 else (high - low) / high
@@ -85,7 +98,8 @@ static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
 		star.size = rng.rand_weighted(PackedFloat32Array(SIZE_WEIGHTS)) as StarState.Size
 		level.stars.append(star)
 
-	var starts := _pick_starts(points, level.lanes, mini(player_count, points.size()))
+	var dist := _distances(points, level.lanes)
+	var starts := _pick_starts(dist, mini(player_count, points.size()))
 	for i: int in player_count:
 		var player := PlayerState.new()
 		player.id = i + 1
@@ -102,9 +116,10 @@ static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
 			start.ships = START_SHIPS
 
 	var graph := _graph_of(level.lanes)
+	var steps := _hops(graph, starts)
+	_place_specials(level, graph, steps, dist, starts, roundi(points.size() * SPECIAL_SHARE[p.special_stars]), rng)
 	_balance_sizes(level, graph, starts)
 
-	var steps := _hops(graph, starts)
 	for star: StarState in level.stars:
 		if star.owner == 0:
 			star.ships = float(mini(GARRISON_BASE + int(steps.get(star.id, 0)) * GARRISON_PER_STEP, GARRISON_MAX))
@@ -167,8 +182,8 @@ static func _lanes(points: PackedVector2Array, density: float, rng: RandomNumber
 	return lanes
 
 
-## Набор из count звёзд с наибольшим минимальным расстоянием по путям между любыми двумя.
-static func _pick_starts(points: PackedVector2Array, lanes: Array[Vector2i], count: int) -> Array[int]:
+## Расстояния по путям (px) между всеми парами звёзд.
+static func _distances(points: PackedVector2Array, lanes: Array[Vector2i]) -> Array[PackedFloat64Array]:
 	var n := points.size()
 	var dist: Array[PackedFloat64Array] = []
 	for a: int in n:
@@ -187,7 +202,12 @@ static func _pick_starts(points: PackedVector2Array, lanes: Array[Vector2i], cou
 			for b: int in n:
 				if dist[a][k] + dist[k][b] < dist[a][b]:
 					dist[a][b] = dist[a][k] + dist[k][b]
+	return dist
 
+
+## Набор из count звёзд с наибольшим минимальным расстоянием по путям между любыми двумя.
+static func _pick_starts(dist: Array[PackedFloat64Array], count: int) -> Array[int]:
+	var n := dist.size()
 	var best: Array[int] = []
 	var best_gap := -1.0
 	for first: int in n:
@@ -213,6 +233,60 @@ static func _pick_starts(points: PackedVector2Array, lanes: Array[Vector2i], cou
 	return best
 
 
+## Делает до count нейтралов особыми. Телепорты — одной парой: концы тяготеют к разным стартам
+## самой удалённой по пути пары и не соединены обычным ребром. При count == 0 rng не тратится.
+static func _place_specials(level: LevelData, graph: StarGraph, steps: Dictionary, dist: Array[PackedFloat64Array],
+		starts: Array[int], count: int, rng: RandomNumberGenerator) -> void:
+	if count <= 0:
+		return
+	var free: Array[int] = []
+	for star: StarState in level.stars:
+		if int(steps.get(star.id, 0)) >= SPECIAL_MIN_STEPS:
+			free.insert(rng.randi_range(0, free.size()), star.id)  # перемешивание своим rng
+
+	var first := starts[0]
+	var second := starts[0]
+	for a: int in starts:
+		for b: int in starts:
+			if dist[a][b] > dist[first][second]:
+				first = a
+				second = b
+
+	var kinds: Array[StarState.Kind] = [StarState.Kind.PULSAR, StarState.Kind.TRAP, StarState.Kind.BLOCKER, StarState.Kind.TELEPORT]
+	var left := count
+	while left > 0 and not free.is_empty():
+		if left < 2:
+			kinds.erase(StarState.Kind.TELEPORT)
+		var kind := kinds[rng.randi_range(0, kinds.size() - 1)]
+		if kind == StarState.Kind.TELEPORT:
+			kinds.erase(kind)  # пара одна на карту; не нашлась — берём другие типы
+			var ends: Array[int] = []
+			for a: int in free:
+				if dist[a][first] >= dist[a][second]:
+					continue
+				for b: int in free:
+					if dist[b][second] < dist[b][first] and not graph.has_lane(a, b):
+						ends = [a, b]
+						break
+				if not ends.is_empty():
+					break
+			if ends.is_empty():
+				continue
+			for i: int in 2:
+				level.stars[ends[i]].kind = kind
+				level.stars[ends[i]].pair = ends[1 - i]
+				free.erase(ends[i])
+			left -= 2
+			continue
+		var star := level.stars[free.pop_back()]
+		star.kind = kind
+		if kind == StarState.Kind.PULSAR:
+			star.phase = snappedf(rng.randf() * Balance.PULSAR_PERIOD, 0.1)
+		elif kind == StarState.Kind.BLOCKER:
+			star.phase = snappedf(rng.randf() * (Balance.BLOCKER_OPEN + Balance.BLOCKER_CLOSED), 0.1)
+		left -= 1
+
+
 ## Подтягивает самый бедный старт к самому богатому, меняя размеры нейтралов, не общих для них.
 static func _balance_sizes(level: LevelData, graph: StarGraph, starts: Array[int]) -> void:
 	var zones: Array[Dictionary] = []
@@ -229,7 +303,7 @@ static func _balance_sizes(level: LevelData, graph: StarGraph, starts: Array[int
 		for zone: Dictionary in zones:
 			var value := 0.0
 			for id: int in zone:
-				value += Balance.PROD[level.stars[id].size]
+				value += Balance.PROD[level.stars[id].size] * KIND_WEIGHTS[level.stars[id].kind]
 			values.append(value)
 		var poor := 0
 		var rich := 0

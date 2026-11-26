@@ -12,6 +12,7 @@ var players_box: SpinBox = SpinBox.new()
 var seed_box: SpinBox = SpinBox.new()
 var difficulty_option: OptionButton = OptionButton.new()
 var size_option: OptionButton = OptionButton.new()
+var special_option: OptionButton = OptionButton.new()
 var status_label: Label = Label.new()
 
 
@@ -54,7 +55,8 @@ func build() -> void:
 		field(grid, spec[1], box)
 	# [список, подпись, пункты, выбранный]
 	for spec: Array in [[difficulty_option, "Сложность ИИ", DIFFICULTY_TITLES, PlayerState.Difficulty.NORMAL],
-			[size_option, "Размер карты", SIZE_TITLES, 1]]:
+			[size_option, "Размер карты", SIZE_TITLES, 1],
+			[special_option, "Особые звёзды", MapGen.SPECIAL_TITLES, MapGen.Specials.NONE]]:
 		var option: OptionButton = spec[0]
 		for item: String in spec[2]:
 			option.add_item(item)
@@ -85,6 +87,7 @@ func generate() -> void:
 	params.player_count = int(players_box.value)
 	params.difficulty = difficulty_option.selected as PlayerState.Difficulty
 	params.map_size = SIZES[size_option.selected]
+	params.special_stars = special_option.selected
 	preview.level = MapGen.generate(params)
 	var placed := preview.level.stars.size()
 	status_label.text = "" if placed == params.star_count \

@@ -1,6 +1,6 @@
 class_name MapPreview extends Control
 ## Предпросмотр уровня и ручная правка: перетаскивание звезды, Shift+клик по двум звёздам —
-## ребро, ПКМ по звезде — запрос меню.
+## ребро, ПКМ по звезде — запрос меню. Особые звёзды отмечены простыми значками.
 
 signal level_changed
 signal star_menu_requested(star_id: int)
@@ -10,16 +10,20 @@ const NEUTRAL := Color("#9e9e9e")
 const LANE_COLOR := Color(1.0, 1.0, 1.0, 0.25)
 const RADII: Array[float] = [22.0, 28.0, 34.0, 42.0]  # S..XL, px карты
 const FONT_SIZE := 28  # px карты
+# Цвет значка по StarState.Kind (у обычной значка нет)
+const KIND_COLORS: Array[Color] = [Color.WHITE, Color("#ffd54f"), Color("#e040fb"), Color("#69f0ae"), Color("#ff5252")]
 
 var level: LevelData = null:
 	set(value):
 		level = value
 		drag_id = -1
 		link_id = -1
+		pair_source_id = -1
 		queue_redraw()
 
 var drag_id: int = -1  # перетаскиваемая звезда
 var link_id: int = -1  # первая звезда пары Shift+клик
+var pair_source_id: int = -1  # звезда, для которой следующим кликом выбирают пару телепорта
 
 
 func _init() -> void:
@@ -68,21 +72,55 @@ func toggle_lane(a: int, b: int) -> void:
 	var lane := Vector2i(mini(a, b), maxi(a, b))
 	if level.lanes.has(lane):
 		level.lanes.erase(lane)
+	elif star_by_id(a).pair == b:
+		return  # между телепортами пары обычного ребра быть не должно
 	else:
 		level.lanes.append(lane)
 		level.lanes.sort()
 	changed()
 
 
+## Меняет тип звезды; телепортом звезда становится только через set_teleport_pair.
+func set_kind(id: int, kind: StarState.Kind) -> void:
+	var star := star_by_id(id)
+	_unpair(star)
+	star.kind = kind
+	star.phase = 0.0
+	changed()
+
+
+## Следующий левый клик по другой звезде сделает из них пару, клик мимо — отмена.
+func pick_pair(id: int) -> void:
+	pair_source_id = id
+	link_id = -1
+	queue_redraw()
+
+
+func set_teleport_pair(a: int, b: int) -> void:
+	if a == b:
+		return
+	var ends: Array[StarState] = [star_by_id(a), star_by_id(b)]
+	for i: int in 2:
+		_unpair(ends[i])
+		ends[i].kind = StarState.Kind.TELEPORT
+		ends[i].pair = ends[1 - i].id
+		ends[i].phase = 0.0
+	level.lanes.erase(Vector2i(mini(a, b), maxi(a, b)))
+	changed()
+
+
 ## Удаляет звезду с её рёбрами и снова нумерует звёзды подряд с нуля.
 func remove_star(id: int) -> void:
-	level.stars.erase(star_by_id(id))
+	var removed := star_by_id(id)
+	_unpair(removed)
+	level.stars.erase(removed)
 	var new_ids: Dictionary = {}
 	for i: int in level.stars.size():
 		new_ids[level.stars[i].id] = i
 	for star: StarState in level.stars:
 		star.id = new_ids[star.id]
 		star.waypoint_target = new_ids.get(star.waypoint_target, -1)
+		star.pair = new_ids.get(star.pair, -1)
 	var lanes: Array[Vector2i] = []
 	for lane: Vector2i in level.lanes:
 		if new_ids.has(lane.x) and new_ids.has(lane.y):
@@ -92,7 +130,18 @@ func remove_star(id: int) -> void:
 	level.lanes = lanes
 	drag_id = -1
 	link_id = -1
+	pair_source_id = -1
 	changed()
+
+
+## Разрывает пару телепортов: обе звезды становятся обычными.
+func _unpair(star: StarState) -> void:
+	if star.pair == -1:
+		return
+	for end: StarState in [star_by_id(star.pair), star]:
+		if end != null:
+			end.kind = StarState.Kind.NORMAL
+			end.pair = -1
 
 
 ## Вызывать после любой правки уровня.
@@ -116,7 +165,12 @@ func _gui_input(event: InputEvent) -> void:
 				level_changed.emit()
 		elif button.button_index == MOUSE_BUTTON_LEFT:
 			var hit := star_at(button.position)
-			if not button.shift_pressed:
+			if pair_source_id != -1:
+				var source := pair_source_id
+				pair_source_id = -1
+				if hit != -1:
+					set_teleport_pair(source, hit)
+			elif not button.shift_pressed:
 				drag_id = hit
 				link_id = -1
 			elif hit != -1 and link_id == -1:
@@ -152,7 +206,29 @@ func _draw() -> void:
 		var color: Color = colors.get(star.owner, NEUTRAL)
 		draw_circle(center, radius, BACKGROUND.lerp(color, 0.35), true, -1.0, true)
 		draw_circle(center, radius, color, false, maxf(1.0, 3.0 * scale_factor), true)
-		if star.id == link_id:
+		var icon: Color = KIND_COLORS[star.kind]
+		var thick := maxf(1.5, 4.0 * scale_factor)
+		var gap := 8.0 * scale_factor
+		match star.kind:
+			StarState.Kind.PULSAR:  # лучи
+				for i: int in 8:
+					var ray := Vector2.from_angle(TAU * i / 8.0)
+					draw_line(center + ray * (radius + gap * 0.5), center + ray * (radius + gap * 2.5), icon, thick, true)
+			StarState.Kind.TELEPORT:  # две дуги и пунктир к паре
+				for i: int in 2:
+					draw_arc(center, radius + gap, PI * i, PI * i + PI * 0.7, 16, icon, thick, true)
+				if star.id < star.pair:
+					draw_dashed_line(center, to_screen(star_by_id(star.pair).pos), Color(icon, 0.6), thick * 0.5, gap * 2.0)
+			StarState.Kind.TRAP:  # концентрические кольца
+				for i: int in 2:
+					draw_circle(center, radius + gap * (i + 1), icon, false, thick * 0.6, true)
+			StarState.Kind.BLOCKER:  # кольцо и замок справа сверху
+				var lock := center + Vector2(radius, -radius)
+				var half := 12.0 * scale_factor
+				draw_circle(center, radius + gap * 0.5, icon, false, thick * 0.6, true)
+				draw_rect(Rect2(lock - Vector2(half, 0.0), Vector2(half * 2.0, half * 1.6)), icon)
+				draw_arc(lock, half * 0.65, PI, TAU, 12, icon, thick, true)
+		if star.id == link_id or star.id == pair_source_id:
 			draw_circle(center, radius + 6.0, Color.WHITE, false, 2.0, true)
 		var width := radius * 4.0
 		draw_string(font, center + Vector2(-width / 2.0, font_size * 0.35), str(floori(star.ships)),
