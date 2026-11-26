@@ -31,7 +31,8 @@ func _ready() -> void:
 	button(buttons, "Сеть", func() -> void:
 		# До волны 4 сетевого лобби нет — показываем заглушку.
 		SceneRouter.goto_scene(NET_LOBBY if ResourceLoader.exists(NET_LOBBY) else SCENES + "NetComingSoon.tscn"))
-	button(buttons, "Как играть", SceneRouter.goto_scene.bind(SCENES + "HowToPlay.tscn"))
+	button(buttons, "Как играть", SceneRouter.goto_scene.bind("res://scenes/tutorial/Tutorial.tscn"))
+	button(buttons, "Скины", SceneRouter.goto_scene.bind(SCENES + "Skins.tscn"))
 	button(buttons, "Настройки", SceneRouter.goto_scene.bind(SCENES + "Settings.tscn"))
 	# В браузере выходить некуда.
 	if not OS.has_feature("web"):
