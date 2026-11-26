@@ -1,7 +1,8 @@
 extends Node
 ## Участник сетевой партии для test_net_match.gd, отдельный headless-экземпляр игры:
 ##   godot --headless --path . res://tests/integration/net_peer.tscn -- <host|client> <порт> <сценарий> <файл результата>
-## Сценарии: match — партия до победы; leave — клиент выходит посреди партии; quit — выходит хост.
+## Сценарии: match — партия до победы; leave — клиент выходит посреди партии; quit — выходит хост;
+## rematch — после конца партии хост возвращается в лобби и начинает вторую в той же комнате.
 
 
 func _ready() -> void:
@@ -29,6 +30,9 @@ class Peer:
 	var refresh_ms: int = 0
 	var next_move: float = 0.0
 	var notice: String = ""
+	var previous_id: int = 0  # rematch: id законченной первой партии
+	var over_ms: int = 0
+	var first_room: String = ""
 
 	func _ready() -> void:
 		var args := OS.get_cmdline_user_args()
@@ -57,9 +61,13 @@ class Peer:
 	func _on_room() -> void:
 		if role != "host" or NetSession.in_match or NetSession.room.is_empty():
 			return
-		var members: Array = NetSession.room["members"]
-		if members.size() < 2:
+		if (NetSession.room["members"] as Array).size() < 2:
 			return
+		first_room = str(NetSession.room["id"])
+		_start_match()
+
+	func _start_match() -> void:
+		var members: Array = NetSession.room["members"]
 		var params := MapGen.Params.new()
 		params.seed = 5
 		params.star_count = 12
@@ -83,10 +91,18 @@ class Peer:
 			NetSession.refresh_rooms()
 		if game == null:
 			var current := get_tree().current_scene as Game
-			if current != null and current.sim != null and current.controllers.get_child_count() > 0:
+			if current != null and current.get_instance_id() != previous_id and current.sim != null \
+					and current.controllers.get_child_count() > 0:
 				_enter_game(current)
+			# rematch: хост дошёл до лобби и начинает вторую партию в той же комнате
+			elif role == "host" and previous_id != 0 and not NetSession.in_match and get_tree().current_scene != null \
+					and get_tree().current_scene.scene_file_path == NetGameController.LOBBY_SCENE:
+				_start_match()
 			return
 		if not is_instance_valid(game):
+			return
+		if scenario == "rematch":
+			_rematch()
 			return
 		var controller := _controller()
 		if role == "host":
@@ -109,8 +125,28 @@ class Peer:
 					"accepted": controller.accepted, "rejected": controller.rejected,
 					"ai_moves": game.sim.moves_of(1)})
 
+	## Первую партию хост выигрывает принудительно и уходит в лобби; клиент ждёт на экране итогов.
+	func _rematch() -> void:
+		var over := game.state == Game.State.VICTORY or game.state == Game.State.DEFEAT
+		if previous_id == 0:
+			if role == "host" and not over and game.sim.elapsed > LEAVE_AT:
+				for star: StarState in game.sim.stars:
+					star.owner = 1
+			elif over:
+				if over_ms == 0:
+					over_ms = Time.get_ticks_msec()
+				elif Time.get_ticks_msec() - over_ms > 1000:
+					previous_id = game.get_instance_id()
+					if role == "host":
+						game.restart()
+					game = null
+		elif game.get_instance_id() != previous_id and game.sim.elapsed > (LEAVE_AT if role == "host" else 1.0):
+			finish({"rematch": true, "same_room": str(NetSession.room.get("id", "")) == first_room})
+
 	func _enter_game(current: Game) -> void:
 		game = current
+		if first_room.is_empty():
+			first_room = str(NetSession.room.get("id", ""))
 		if role == "host":
 			game.sim.game_speed = SPEED
 			return

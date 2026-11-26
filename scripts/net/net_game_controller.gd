@@ -3,6 +3,11 @@ class_name NetGameController extends Node
 ## Хост считает Sim, принимает команды клиентов и рассылает снимки; клиент шлёт команды и рисует снимки.
 
 const SNAPSHOT_PERIOD_MS := 100
+## Не больше стольких команд от одного отправителя за окно: каждая «send» — это поиск путей по всей карте.
+## Человек столько не нажмёт, запас нужен на пачку команд после задержки в сети.
+const COMMANDS_PER_WINDOW := 10
+const COMMAND_WINDOW_MS := 100
+const SPEED_ACTIONS: Array[StringName] = [&"speed_up", &"speed_down", &"speed_reset"]
 const EXIT_DELAY := 5.0  # с: сколько висит сообщение об обрыве до выхода в меню
 const LOBBY_SCENE := "res://scenes/menus/net/NetLobby.tscn"
 
@@ -12,6 +17,8 @@ var members: Dictionary = {}  # хост: id соединения -> id игро
 var accepted: int = 0  # команды клиентов, прошедшие проверку
 var rejected: int = 0
 var last_send_ms: int = 0
+var windows: Dictionary = {}  # хост: id соединения -> Vector2i(начало окна в мс, команд в окне)
+var host_ready: bool = false  # клиент: пришёл хотя бы один снимок — хост принимает команды
 
 var from_progress: Dictionary = {}  # клиент: id флота -> progress на момент прихода снимка
 var to_progress: Dictionary = {}  # клиент: id флота -> progress из снимка
@@ -54,6 +61,11 @@ func setup(target: Game) -> void:
 	status.add_theme_font_size_override("font_size", 26)
 	layer.add_child(status)
 
+	# партия кончилась: комната остаётся, и следующий «старт» хоста должен быть принят
+	game.state_changed.connect(func(state: Game.State) -> void:
+		if state == Game.State.VICTORY or state == Game.State.DEFEAT:
+			NetSession.in_match = false)
+
 	NetSession.host_left.connect(show_notice.bind(NetSession.HOST_LEFT_TEXT))
 	NetSession.closed.connect(show_notice)
 	if is_host:
@@ -73,9 +85,13 @@ func setup(target: Game) -> void:
 		game.sim.paused = true  # локальная симуляция стоит: состояние приходит от хоста
 		game.command_sink = send_command
 		game.state_changed.connect(_on_state_changed)
+		# скоростью партии управляет хост
+		game.hud.speed_slider.editable = false
 		NetSession.snapshot_received.connect(apply_host_snapshot)
-		if not NetSession.last_snapshot.is_empty():
-			apply_host_snapshot(NetSession.last_snapshot)
+		# итог мог прийти, пока грузилась сцена: берём оба до применения, finish() их не меняет
+		for data: Dictionary in [NetSession.last_snapshot, NetSession.last_end]:
+			if not data.is_empty():
+				apply_host_snapshot(data)
 	if not NetSession.lost_reason.is_empty():
 		show_notice(NetSession.lost_reason)
 
@@ -87,7 +103,13 @@ func on_client_payload(sender_id: String, data: Dictionary) -> bool:
 	var ok := false
 	if slot != 0 and game.state == Game.State.PLAYING and cmd is Dictionary:
 		var player: Variant = (cmd as Dictionary).get("p")
-		ok = LevelIO.is_int(player) and int(player) == slot and game.sim.apply_command(cmd as Dictionary)
+		if LevelIO.is_int(player) and int(player) == slot:
+			var now := Time.get_ticks_msec()
+			var window: Vector2i = windows.get(sender_id, Vector2i(now, 0))
+			if now - window.x >= COMMAND_WINDOW_MS:
+				window = Vector2i(now, 0)
+			windows[sender_id] = window + Vector2i(0, 1)
+			ok = window.y < COMMANDS_PER_WINDOW and game.sim.apply_command(cmd as Dictionary)
 	if ok:
 		accepted += 1
 	else:
@@ -126,12 +148,20 @@ func send_snapshot(winner: Variant = null) -> void:
 		data["end"] = winner
 	last_send_ms = Time.get_ticks_msec()
 	NetSession.broadcast(data)
+	# итог дублируется крошечным сообщением: снимок может не пройти по размеру
+	if winner != null:
+		NetSession.broadcast({"k": "end", "w": winner})
 
 
 ## Клиент: заранее проверяет команду на копии партии (чтобы показать отказ) и шлёт хосту.
+## Пока хост не готов или стоит на паузе, он команду отбросит — отказываем сразу.
 func send_command(cmd: Dictionary) -> bool:
+	if not host_ready or host_paused:
+		return false
 	var probe := Sim.new()
 	probe.graph = game.sim.graph
+	for star: StarState in game.sim.stars:
+		probe.stars.append(StarState.from_dict(star.to_dict()))
 	probe.apply_snapshot(game.sim.to_snapshot())
 	if not probe.apply_command(cmd):
 		return false
@@ -140,8 +170,18 @@ func send_command(cmd: Dictionary) -> bool:
 
 
 ## Клиент: применяет снимок, сообщает игре о захватах и запусках, готовит интерполяцию флотов.
+## Сообщение {"k":"end"} только завершает партию. Негодные данные хоста пропускаются.
 func apply_host_snapshot(data: Dictionary) -> void:
 	if game.state == Game.State.VICTORY or game.state == Game.State.DEFEAT:
+		return
+	if data.get("k") == "end":
+		if LevelIO.is_int(data.get("w")):
+			game.finish(int(data["w"]))
+		return
+	var snapshot: Variant = data.get("s")
+	var speed: Variant = data.get("speed")
+	var paused: Variant = data.get("paused")
+	if not snapshot is Dictionary or not LevelIO.is_number(speed) or not paused is bool:
 		return
 	var sim := game.sim
 	var owners: Dictionary = {}
@@ -152,9 +192,11 @@ func apply_host_snapshot(data: Dictionary) -> void:
 		shown[fleet.id] = fleet
 	var first := to_progress.is_empty() and sim.elapsed == 0.0
 
-	sim.apply_snapshot(data["s"] as Dictionary)
-	sim.game_speed = float(data["speed"])
-	host_paused = data["paused"]
+	if not sim.apply_snapshot(snapshot as Dictionary):
+		return
+	host_ready = true
+	game.set_speed(float(speed))
+	host_paused = paused
 	blend_length = clampf(blend_time, 0.05, 0.3)
 	blend_time = 0.0
 	from_progress.clear()
@@ -175,7 +217,7 @@ func apply_host_snapshot(data: Dictionary) -> void:
 			if not shown.has(fleet.id) \
 					and sim.star_by_id(fleet.path[0]).waypoint_target != fleet.path[fleet.path.size() - 1]:
 				sim.fleet_launched.emit(fleet.id)
-	if data.has("end"):
+	if LevelIO.is_int(data.get("end")):
 		game.finish(int(data["end"]))
 
 
@@ -253,6 +295,15 @@ func _on_state_changed(new_state: Game.State) -> void:
 		game.set_paused.call_deferred(false)
 
 
-## Любой уход со сцены партии освобождает место в комнате (для хоста — закрывает её).
+## У клиента клавиши скорости гасятся до InputController: иначе значение дёрнется и вернётся.
+func _input(event: InputEvent) -> void:
+	if game != null and not is_host \
+			and SPEED_ACTIONS.any(func(action: StringName) -> bool: return event.is_action_pressed(action)):
+		get_viewport().set_input_as_handled()
+
+
+## Уход посреди партии освобождает место в комнате (для хоста — закрывает её).
+## После конца партии комната остаётся: из неё начинают следующую. «В меню» закрывает сеанс само.
 func _exit_tree() -> void:
-	NetSession.leave_room()
+	if game.state != Game.State.VICTORY and game.state != Game.State.DEFEAT:
+		NetSession.leave_room()
