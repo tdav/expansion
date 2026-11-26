@@ -70,6 +70,11 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	local_player_id = int(options.get("local_player_id", SettingsService.local_player_id))
 	if command_sink.is_null():
 		command_sink = sim.apply_command
+	if mode == SceneRouter.Mode.CAMPAIGN and next_sink.is_null():
+		# кнопку показывает только победа, а она же и открывает следующий уровень
+		var index := SaveService.campaign_ids.find(level.id)
+		if index >= 0 and index + 1 < SaveService.campaign_ids.size():
+			next_sink = SceneRouter.goto_game.bind(SaveService.campaign_levels()[index + 1], mode)
 	palette = Palette.new(SettingsService.colorblind)
 
 	background = Background.new()

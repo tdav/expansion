@@ -295,6 +295,46 @@ func test_network_ai_only_on_host() -> void:
 	assert_eq(_random_battle(SceneRouter.Mode.NETWORK, {"net_role": "host"}).controllers.get_child_count(), 1)
 
 
+## Побеждает на уровне кампании с номером index (с нуля), не трогая настоящее сохранение.
+func _win_campaign(index: int) -> Game:
+	var path := SaveService.path
+	var levels := SaveService.levels
+	SaveService.path = "user://test_next_save.json"
+	SaveService.levels = {}
+	var battle: Game = SCENE.instantiate()
+	add_child_autofree(battle)
+	battle.setup(SaveService.campaign_levels()[index], SceneRouter.Mode.CAMPAIGN, {})
+	battle.set_process(false)
+	battle.finish(battle.local_player_id)
+	if index + 1 < SaveService.campaign_ids.size():
+		assert_true(SaveService.is_unlocked(SaveService.campaign_ids[index + 1]), "следующий уровень открыт")
+	DirAccess.remove_absolute(SaveService.path)
+	SaveService.path = path
+	SaveService.levels = levels
+	return battle
+
+
+func test_campaign_victory_has_next_to_following_level() -> void:
+	var battle := _win_campaign(0)
+	assert_true(battle.result_panel.next_button.visible)
+	assert_true(battle.next_sink.is_valid())
+	var args := battle.next_sink.get_bound_arguments()
+	assert_eq((args[0] as LevelData).id, SaveService.campaign_ids[1])
+	assert_eq(args[1], SceneRouter.Mode.CAMPAIGN)
+
+
+func test_last_campaign_level_has_no_next() -> void:
+	var battle := _win_campaign(SaveService.campaign_ids.size() - 1)
+	assert_eq(battle.state, Game.State.VICTORY)
+	assert_false(battle.result_panel.next_button.visible)
+
+
+func test_random_battle_has_no_next() -> void:
+	game.finish(game.local_player_id)
+	assert_eq(game.state, Game.State.VICTORY)
+	assert_false(game.result_panel.next_button.visible)
+
+
 func test_click_with_mouse_wobble_still_selects_star() -> void:
 	# курсор дрогнул дальше порога и отпущен на той же звезде — это клик, а не drag
 	_drag(_screen(0) + Vector2(-8.0, 0.0), _screen(0) + Vector2(8.0, 0.0))
