@@ -67,6 +67,32 @@ func test_all_campaign_levels_valid() -> void:
 			assert_eq(anomaly["effect"], "bonus_ships", id + ": effect")
 
 
+## Особые звёзды вводятся по одной (c12, c14, c16, c19), с c21 — смешанно.
+func test_special_stars_introduced_on_schedule() -> void:
+	var first := {
+		StarState.Kind.PULSAR: 12, StarState.Kind.TRAP: 14,
+		StarState.Kind.BLOCKER: 16, StarState.Kind.TELEPORT: 19,
+	}
+	var seen: Dictionary = {}  # тип -> номер первого уровня
+	for number: int in range(1, COUNT + 1):
+		var level := _level(number)
+		if level == null:
+			continue
+		var kinds: Dictionary = {}
+		for star: StarState in level.stars:
+			if star.kind == StarState.Kind.NORMAL:
+				continue
+			kinds[star.kind] = true
+			assert_eq(star.owner, 0, "c%02d: особая звезда %d на старте" % [number, star.id])
+			if not seen.has(star.kind):
+				seen[star.kind] = number
+		if number >= 21:
+			assert_gte(kinds.size(), 2, "c%02d: нужно смешение типов" % number)
+		elif first.values().has(number):
+			assert_eq(kinds.size(), 1, "c%02d: уровень вводит один тип" % number)
+	assert_eq(seen, first)
+
+
 func test_campaign_ids_sequential_c01_c30() -> void:
 	var files := Array(DirAccess.get_files_at(DIR)).filter(func(f: String) -> bool: return f.get_extension() == "json")
 	files.sort()

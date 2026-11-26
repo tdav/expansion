@@ -22,8 +22,8 @@
 		}
 	],
 	"challenges": {
-		"max_moves": 909,
-		"time_s": 257
+		"max_moves": 845,
+		"time_s": 203
 	},
 	"id": "c23",
 	"lanes": [
@@ -267,13 +267,16 @@
 	"stars": [
 		{
 			"id": 0,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				419.0,
 				743.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -281,13 +284,16 @@
 		},
 		{
 			"id": 1,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				180.0,
 				633.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -295,13 +301,16 @@
 		},
 		{
 			"id": 2,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1646.0,
 				782.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -309,13 +318,16 @@
 		},
 		{
 			"id": 3,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1381.0,
 				273.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -323,13 +335,16 @@
 		},
 		{
 			"id": 4,
+			"kind": "pulsar",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 5.0,
 			"pos": [
 				500.0,
 				948.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -337,13 +352,16 @@
 		},
 		{
 			"id": 5,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				527.0,
 				345.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -351,13 +369,16 @@
 		},
 		{
 			"id": 6,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1203.0,
 				217.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -365,13 +386,16 @@
 		},
 		{
 			"id": 7,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				704.0,
 				631.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -379,13 +403,16 @@
 		},
 		{
 			"id": 8,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1774.0,
 				456.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "XL",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -393,13 +420,16 @@
 		},
 		{
 			"id": 9,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1418.0,
 				544.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -407,8 +437,11 @@
 		},
 		{
 			"id": 10,
+			"kind": "normal",
 			"name": "",
 			"owner": 4,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				755.0,
 				113.0
@@ -421,13 +454,16 @@
 		},
 		{
 			"id": 11,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				122.0,
 				501.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -435,13 +471,16 @@
 		},
 		{
 			"id": 12,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				918.0,
 				493.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -449,13 +488,16 @@
 		},
 		{
 			"id": 13,
+			"kind": "normal",
 			"name": "",
 			"owner": 1,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				162.0,
 				823.0
 			],
-			"ships": 110.0,
+			"ships": 150.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -463,8 +505,11 @@
 		},
 		{
 			"id": 14,
+			"kind": "normal",
 			"name": "",
 			"owner": 2,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1815.0,
 				97.0
@@ -477,13 +522,16 @@
 		},
 		{
 			"id": 15,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1656.0,
 				234.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "XL",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -491,13 +539,16 @@
 		},
 		{
 			"id": 16,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1359.0,
 				684.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -505,13 +556,16 @@
 		},
 		{
 			"id": 17,
+			"kind": "trap",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				301.0,
 				531.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -519,13 +573,16 @@
 		},
 		{
 			"id": 18,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1787.0,
 				293.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "XL",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -533,13 +590,16 @@
 		},
 		{
 			"id": 19,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				302.0,
 				949.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -547,13 +607,16 @@
 		},
 		{
 			"id": 20,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1056.0,
 				696.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -561,8 +624,11 @@
 		},
 		{
 			"id": 21,
+			"kind": "normal",
 			"name": "",
 			"owner": 3,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1159.0,
 				823.0
@@ -575,13 +641,16 @@
 		},
 		{
 			"id": 22,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1138.0,
 				492.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -589,13 +658,16 @@
 		},
 		{
 			"id": 23,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				531.0,
 				562.0
 			],
-			"ships": 13.0,
+			"ships": 14.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -603,13 +675,16 @@
 		},
 		{
 			"id": 24,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				407.0,
 				215.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -617,13 +692,16 @@
 		},
 		{
 			"id": 25,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1392.0,
 				872.0
 			],
-			"ships": 9.0,
+			"ships": 10.0,
 			"size": "S",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -631,13 +709,16 @@
 		},
 		{
 			"id": 26,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1416.0,
 				133.0
 			],
-			"ships": 17.0,
+			"ships": 19.0,
 			"size": "M",
 			"upgrade": "none",
 			"upgrade_level": 0,

@@ -22,8 +22,8 @@
 		}
 	],
 	"challenges": {
-		"max_moves": 1063,
-		"time_s": 277
+		"max_moves": 1249,
+		"time_s": 269
 	},
 	"id": "c25",
 	"lanes": [
@@ -279,8 +279,11 @@
 	"stars": [
 		{
 			"id": 0,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1370.0,
 				170.0
@@ -293,8 +296,11 @@
 		},
 		{
 			"id": 1,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				2115.0,
 				617.0
@@ -307,8 +313,11 @@
 		},
 		{
 			"id": 2,
+			"kind": "normal",
 			"name": "",
 			"owner": 4,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1569.0,
 				362.0
@@ -321,8 +330,11 @@
 		},
 		{
 			"id": 3,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1760.0,
 				900.0
@@ -335,8 +347,11 @@
 		},
 		{
 			"id": 4,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				995.0,
 				439.0
@@ -349,8 +364,11 @@
 		},
 		{
 			"id": 5,
+			"kind": "normal",
 			"name": "",
 			"owner": 3,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				610.0,
 				1237.0
@@ -363,8 +381,11 @@
 		},
 		{
 			"id": 6,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				169.0,
 				929.0
@@ -377,8 +398,11 @@
 		},
 		{
 			"id": 7,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				968.0,
 				588.0
@@ -391,8 +415,11 @@
 		},
 		{
 			"id": 8,
+			"kind": "normal",
 			"name": "",
 			"owner": 2,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				2302.0,
 				1116.0
@@ -405,8 +432,11 @@
 		},
 		{
 			"id": 9,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				729.0,
 				318.0
@@ -419,8 +449,11 @@
 		},
 		{
 			"id": 10,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1791.0,
 				264.0
@@ -433,8 +466,11 @@
 		},
 		{
 			"id": 11,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1608.0,
 				1213.0
@@ -447,8 +483,11 @@
 		},
 		{
 			"id": 12,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				240.0,
 				618.0
@@ -461,8 +500,11 @@
 		},
 		{
 			"id": 13,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1158.0,
 				950.0
@@ -475,8 +517,11 @@
 		},
 		{
 			"id": 14,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				308.0,
 				1032.0
@@ -489,8 +534,11 @@
 		},
 		{
 			"id": 15,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				2056.0,
 				129.0
@@ -503,8 +551,11 @@
 		},
 		{
 			"id": 16,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1497.0,
 				854.0
@@ -517,8 +568,11 @@
 		},
 		{
 			"id": 17,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				187.0,
 				416.0
@@ -531,8 +585,11 @@
 		},
 		{
 			"id": 18,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				2185.0,
 				460.0
@@ -545,13 +602,16 @@
 		},
 		{
 			"id": 19,
+			"kind": "normal",
 			"name": "",
 			"owner": 1,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				503.0,
 				304.0
 			],
-			"ships": 60.0,
+			"ships": 140.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -559,8 +619,11 @@
 		},
 		{
 			"id": 20,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1019.0,
 				1138.0
@@ -573,8 +636,11 @@
 		},
 		{
 			"id": 21,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				531.0,
 				984.0
@@ -587,8 +653,11 @@
 		},
 		{
 			"id": 22,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1882.0,
 				1095.0
@@ -601,8 +670,11 @@
 		},
 		{
 			"id": 23,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1388.0,
 				332.0
@@ -615,8 +687,11 @@
 		},
 		{
 			"id": 24,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1034.0,
 				726.0
@@ -629,8 +704,11 @@
 		},
 		{
 			"id": 25,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				578.0,
 				120.0
@@ -643,8 +721,11 @@
 		},
 		{
 			"id": 26,
+			"kind": "trap",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1161.0,
 				253.0
@@ -657,8 +738,11 @@
 		},
 		{
 			"id": 27,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				2035.0,
 				393.0
@@ -671,8 +755,11 @@
 		},
 		{
 			"id": 28,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				864.0,
 				684.0
@@ -685,8 +772,11 @@
 		},
 		{
 			"id": 29,
+			"kind": "pulsar",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 10.0,
 			"pos": [
 				1162.0,
 				525.0

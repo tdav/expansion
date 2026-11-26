@@ -1,8 +1,8 @@
 {
 	"anomalies": [],
 	"challenges": {
-		"max_moves": 266,
-		"time_s": 158
+		"max_moves": 309,
+		"time_s": 168
 	},
 	"id": "c12",
 	"lanes": [
@@ -129,8 +129,11 @@
 	"stars": [
 		{
 			"id": 0,
+			"kind": "normal",
 			"name": "",
 			"owner": 1,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				607.0,
 				102.0
@@ -143,8 +146,11 @@
 		},
 		{
 			"id": 1,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				695.0,
 				711.0
@@ -157,8 +163,11 @@
 		},
 		{
 			"id": 2,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				191.0,
 				499.0
@@ -171,8 +180,11 @@
 		},
 		{
 			"id": 3,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				984.0,
 				652.0
@@ -185,8 +197,11 @@
 		},
 		{
 			"id": 4,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1495.0,
 				190.0
@@ -199,8 +214,11 @@
 		},
 		{
 			"id": 5,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				479.0,
 				752.0
@@ -213,8 +231,11 @@
 		},
 		{
 			"id": 6,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1340.0,
 				683.0
@@ -227,8 +248,11 @@
 		},
 		{
 			"id": 7,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1133.0,
 				348.0
@@ -241,8 +265,11 @@
 		},
 		{
 			"id": 8,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1298.0,
 				283.0
@@ -255,13 +282,16 @@
 		},
 		{
 			"id": 9,
+			"kind": "normal",
 			"name": "",
 			"owner": 3,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				154.0,
 				790.0
 			],
-			"ships": 30.0,
+			"ships": 40.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -269,8 +299,11 @@
 		},
 		{
 			"id": 10,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				505.0,
 				293.0
@@ -283,8 +316,11 @@
 		},
 		{
 			"id": 11,
+			"kind": "normal",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				271.0,
 				209.0
@@ -297,13 +333,16 @@
 		},
 		{
 			"id": 12,
+			"kind": "normal",
 			"name": "",
 			"owner": 2,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1177.0,
 				785.0
 			],
-			"ships": 30.0,
+			"ships": 40.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -311,8 +350,11 @@
 		},
 		{
 			"id": 13,
+			"kind": "pulsar",
 			"name": "",
 			"owner": 0,
+			"pair": -1,
+			"phase": 0.0,
 			"pos": [
 				1138.0,
 				507.0
