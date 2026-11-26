@@ -33,3 +33,7 @@ tools/video/.venv/Scripts/python.exe -I tools/video/tts.py --text-file tools/vid
 
 Модель `v5_6_ru` из [snakers4/silero-models](https://github.com/snakers4/silero-models) распространяется под
 **CC BY-NC 4.0**: только некоммерческое использование, с указанием авторства.
+
+Решение пользователя от 2026-11-26: для обучающего видео это исключение из правила «только CC0/CC-BY/своё»
+принято, голос — `xenia`. На игру и её ассеты исключение не распространяется. В самом видео нужно указать
+авторство: Silero Models, CC BY-NC 4.0.
