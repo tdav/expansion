@@ -186,7 +186,8 @@ func advance(delta: float) -> void:
 	sim.step(delta)
 	stepping = false
 	# в партии на 3-4 игроков локальный выбывает раньше, чем определится победитель
-	if state == State.PLAYING and not sim.is_alive(local_player_id):
+	# в сети выбывший остаётся зрителем (а выбывший хост продолжает считать партию)
+	if state == State.PLAYING and mode != SceneRouter.Mode.NETWORK and not sim.is_alive(local_player_id):
 		finish(-1)
 
 

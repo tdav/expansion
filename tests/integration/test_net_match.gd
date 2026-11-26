@@ -1,0 +1,271 @@
+extends GutTest
+## Сетевая партия: проверки хоста и клиента в процессе и полные партии «сервер + два headless-экземпляра».
+## Процессы гасятся в after_all (и при провале теста); сервер вдобавок следит за --parent-pid,
+## а участники выходят по своему сторожевому таймеру.
+
+const GAME := preload("res://scenes/game/Game.tscn")
+const LOBBY := preload("res://scenes/menus/net/NetLobby.tscn")
+const DUEL := "res://data/levels/test/duel.json"
+const SERVER_TIMEOUT_MS := 180000
+const PEER_TIMEOUT_MS := 170000
+
+var pids: Array[int] = []
+var server_port: int = 0
+var start_error: String = ""
+
+
+func after_all() -> void:
+	for pid: int in pids:
+		if OS.is_process_running(pid):
+			OS.kill(pid)
+	pids.clear()
+
+
+func after_each() -> void:
+	NetSession.close()
+
+
+# --- в процессе ---
+
+func _game(role: String, options: Dictionary = {}) -> NetGameController:
+	var game: Game = GAME.instantiate()
+	add_child_autofree(game)
+	options["net_role"] = role
+	var level: LevelData = LevelIO.load_file(DUEL)["level"]
+	level.players[1].is_ai = false
+	level.players[1].is_remote = true
+	game.setup(level, SceneRouter.Mode.NETWORK, options)
+	# партию двигают только сами тесты
+	game.set_process(false)
+	var controller := NetGameController.new()
+	game.add_controller(controller)
+	controller.setup(game)
+	return controller
+
+
+func _command(player: int, src: int, dst: int) -> Dictionary:
+	return {"k": "cmd", "c": {"t": "send", "p": player, "src": [src], "dst": dst, "pct": 1.0}}
+
+
+func test_client_command_rejected_for_foreign_player() -> void:
+	var host := _game("host", {"members": {"guest": 2}, "local_player_id": 1})
+	var sim := host.game.sim
+	var own_ships := sim.star_by_id(0).ships
+	# p не свой слот
+	assert_false(host.on_client_payload("guest", _command(1, 0, 2)))
+	# p свой, а звезда чужая
+	assert_false(host.on_client_payload("guest", _command(2, 0, 2)))
+	# неизвестный отправитель
+	assert_false(host.on_client_payload("stranger", _command(2, 1, 5)))
+	# мусор вместо команды
+	for garbage: Variant in [null, 5, "send", [], {}, {"p": "2"}, {"p": 2.5, "t": "send"}]:
+		assert_false(host.on_client_payload("guest", {"k": "cmd", "c": garbage}), str(garbage))
+	assert_eq(sim.fleets.size(), 0)
+	assert_eq(sim.star_by_id(0).ships, own_ships)
+	assert_eq(host.rejected, 10)
+	# своя команда проходит, в том числе с float после JSON
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(_command(2, 1, 5)))
+	assert_true(host.on_client_payload("guest", parsed))
+	assert_eq(sim.fleets.size(), 1)
+	assert_eq(sim.fleets[0].owner, 2)
+
+
+func test_host_rejects_commands_while_paused() -> void:
+	var host := _game("host", {"members": {"guest": 2}})
+	host.game.set_paused(true)
+	assert_false(host.on_client_payload("guest", _command(2, 1, 5)))
+	assert_eq(host.game.sim.fleets.size(), 0)
+
+
+func test_host_keeps_playing_after_own_elimination() -> void:
+	var host := _game("host", {"members": {"guest": 2}, "local_player_id": 1})
+	host.game.sim.star_by_id(0).owner = 0
+	# третья сторона, чтобы выбывание хоста не заканчивало партию
+	host.game.sim.star_by_id(2).owner = 3
+	host.game.advance(0.1)
+	assert_eq(host.game.state, Game.State.PLAYING, "выбывший хост продолжает считать партию")
+
+
+func test_member_left_adds_normal_ai() -> void:
+	var host := _game("host", {"members": {"guest": 2}})
+	host.on_member_left("guest")
+	var player := host.game.sim.players[1]
+	assert_true(player.is_ai)
+	assert_false(player.is_remote)
+	assert_eq(player.difficulty, PlayerState.Difficulty.NORMAL)
+	var drivers: Array = host.game.controllers.get_children().filter(func(n: Node) -> bool: return n is AIDriver)
+	assert_eq(drivers.size(), 1)
+	assert_eq((drivers[0] as AIDriver).bots.size(), 1)
+
+
+func test_client_applies_snapshot_and_interpolates() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	var game := client.game
+	assert_true(game.sim.paused, "клиент сам партию не считает")
+	var host := Sim.from_level(LevelIO.load_file(DUEL)["level"])
+	assert_true(host.cmd_send(2, PackedInt32Array([1]), 5, 1.0))
+	host.fleets[0].progress = 10.0
+	client.apply_host_snapshot({"k": "snap", "s": host.to_snapshot(), "speed": 2.0, "paused": false})
+	assert_eq(game.sim.game_speed, 2.0)
+	assert_eq(game.sim.fleets.size(), 1)
+	assert_eq(game.sim.fleets[0].progress, 0.0, "новый флот летит с начала ребра")
+	client._process(client.blend_length / 2.0)
+	assert_almost_eq(game.sim.fleets[0].progress, 5.0, 0.01)
+	client._process(1.0)
+	assert_almost_eq(game.sim.fleets[0].progress, 10.0, 0.01)
+	# захват виден игре, конец партии — по ключу end
+	watch_signals(Events)
+	for star: StarState in host.stars:
+		star.owner = 2
+	client.apply_host_snapshot({"k": "snap", "s": host.to_snapshot(), "speed": 1.0, "paused": false, "end": 2})
+	assert_signal_emitted(Events, "star_captured")
+	assert_eq(game.state, Game.State.VICTORY)
+
+
+func test_client_command_prechecked_without_changing_state() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	assert_true(client.game.issue({"t": "send", "p": 2, "src": [1], "dst": 5, "pct": 1.0}))
+	assert_eq(client.game.sim.fleets.size(), 0)
+	assert_false(client.game.issue({"t": "send", "p": 2, "src": [0], "dst": 2, "pct": 1.0}))
+
+
+func test_client_cannot_pause() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	client.game.set_paused(true)
+	await wait_physics_frames(2)
+	assert_eq(client.game.state, Game.State.PLAYING)
+
+
+func test_assign_slots() -> void:
+	var members: Array = [{"id": "h"}, {"id": "g"}]
+	var ids: Array[int] = [1, 2, 3]
+	var waiting := NetSession.assign_slots(ids, {3: 2}, [{"id": "h"}])
+	assert_false(waiting["ready"], "слот человека пуст")
+	var ready := NetSession.assign_slots(ids, {3: 2}, members)
+	assert_true(ready["ready"])
+	assert_eq(ready["slots"][1], {"p": 2, "member": "g", "difficulty": -1})
+	assert_eq(ready["slots"][2], {"p": 3, "member": "", "difficulty": 2})
+	assert_false(NetSession.assign_slots(ids, {2: 0, 3: 0}, members)["ready"], "участнику нет слота")
+
+
+func test_hub_url() -> void:
+	assert_eq(NetSession.hub_url(" 192.168.1.5 "), "ws://192.168.1.5:5080/game")
+	assert_eq(NetSession.hub_url("host.local:6000"), "ws://host.local:6000/game")
+	for bad: String in ["", ":5080", "a:0", "a:70000", "a:b", "a/b", "a b", "ws://a"]:
+		assert_eq(NetSession.hub_url(bad), "", bad)
+
+
+func test_lobby_scene_opens_offline() -> void:
+	var lobby: Control = LOBBY.instantiate()
+	add_child_autofree(lobby)
+	assert_true((lobby.get("connect_button") as Button).visible)
+	assert_false((lobby.get("start_button") as Button).visible)
+	assert_false((lobby.get("room_view") as Control).visible)
+
+
+# --- сервер и два экземпляра игры ---
+
+func _wait_file(path: String, timeout_ms: int) -> String:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while not FileAccess.file_exists(path):
+		if Time.get_ticks_msec() > deadline:
+			return ""
+		await get_tree().create_timer(0.2).timeout
+	return FileAccess.get_file_as_string(path).strip_edges().trim_prefix("﻿")
+
+
+func _server() -> bool:
+	if server_port == 0:
+		var result_file := ProjectSettings.globalize_path("user://net_server_%d.txt" % Time.get_ticks_usec())
+		var script_pid := OS.create_process("pwsh", [
+			"-NoProfile", "-ExecutionPolicy", "Bypass",
+			"-File", ProjectSettings.globalize_path("res://tools/start_test_server.ps1"),
+			"-ParentPid", str(OS.get_process_id()), "-ResultFile", result_file, "-NoBeacon",
+		])
+		pids.append(script_pid)
+		var line := await _wait_file(result_file, SERVER_TIMEOUT_MS)
+		DirAccess.remove_absolute(result_file)
+		var parts := line.split(" ")
+		if parts.size() == 3 and parts[0] == "OK":
+			pids.append(parts[1].to_int())
+			server_port = parts[2].to_int()
+		else:
+			start_error = line
+	if server_port == 0:
+		fail_test("Тестовый сервер не запущен: %s" % start_error)
+	return server_port != 0
+
+
+## Запускает хоста и клиента, ждёт их результаты: {"host": {...}, "client": {...}}.
+func _play(scenario: String) -> Dictionary:
+	var build := ProjectSettings.globalize_path("res://build")
+	DirAccess.make_dir_recursive_absolute(build)
+	var files: Dictionary = {}
+	var own: Array[int] = []
+	for role: String in ["host", "client"]:
+		var result := "%s/net_%s_%s.json" % [build, scenario, role]
+		DirAccess.remove_absolute(result)
+		files[role] = result
+		var pid := OS.create_process(OS.get_executable_path(), [
+			"--headless", "--path", ProjectSettings.globalize_path("res://"),
+			"--log-file", "%s/net_%s_%s.log" % [build, scenario, role],
+			"res://tests/integration/net_peer.tscn", "--", role, str(server_port), scenario, result,
+		])
+		assert_gt(pid, 0, "не запустился %s" % role)
+		pids.append(pid)
+		own.append(pid)
+	var results: Dictionary = {}
+	for role: String in files:
+		var text := await _wait_file(files[role], PEER_TIMEOUT_MS)
+		var data: Variant = JSON.parse_string(text) if not text.is_empty() else null
+		results[role] = data if data is Dictionary else {"error": "нет результата"}
+	# участники выходят сами; зависших добиваем
+	var deadline := Time.get_ticks_msec() + 15000
+	while own.any(OS.is_process_running) and Time.get_ticks_msec() < deadline:
+		await get_tree().create_timer(0.2).timeout
+	for pid: int in own:
+		if OS.is_process_running(pid):
+			OS.kill(pid)
+	for role: String in files:
+		var log_text := FileAccess.get_file_as_string("%s/net_%s_%s.log" % [build, scenario, role])
+		assert_false(log_text.contains("SCRIPT ERROR"), "ошибки скриптов у %s:\n%s" % [role, log_text])
+		assert_false((results[role] as Dictionary).has("error"), "%s: %s" % [role, results[role].get("error")])
+	gut.p("%s: %s" % [scenario, JSON.stringify(results)])
+	return results
+
+
+func test_net_match_completes_with_winner() -> void:
+	if not await _server():
+		return
+	var results := await _play("match")
+	var host: Dictionary = results["host"]
+	var client: Dictionary = results["client"]
+	if host.has("error") or client.has("error"):
+		return
+	assert_has([1.0, 2.0], host["winner"])
+	assert_eq(client["winner"], host["winner"], "клиент и хост согласны о победителе")
+	assert_lt(float(host["elapsed"]), 900.0)
+	assert_gt(float(host["accepted"]), 0.0, "команды клиента дошли и применились")
+	assert_gt(float(host["rejected"]), 0.0, "чужая команда клиента отклонена")
+	assert_gt(float(host["ai_moves"]), 0.0, "ИИ хоста играл")
+	var winner_state: int = Game.State.VICTORY if client["winner"] == 2.0 else Game.State.DEFEAT
+	assert_eq(int(client["state"]), winner_state)
+
+
+func test_remote_player_left_becomes_ai() -> void:
+	if not await _server():
+		return
+	var results := await _play("leave")
+	var host: Dictionary = results["host"]
+	assert_eq(host.get("is_ai"), true)
+	assert_eq(host.get("remote"), false)
+	assert_eq(int(host.get("difficulty", -1)), PlayerState.Difficulty.NORMAL)
+
+
+func test_host_left_returns_clients_to_menu() -> void:
+	if not await _server():
+		return
+	var results := await _play("quit")
+	var client: Dictionary = results["client"]
+	assert_eq(client.get("menu"), true)
+	assert_eq(client.get("message"), NetSession.HOST_LEFT_TEXT)

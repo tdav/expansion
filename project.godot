@@ -18,6 +18,7 @@ SaveService="*res://scripts/autoload/save_service.gd"
 SettingsService="*res://scripts/autoload/settings_service.gd"
 AudioService="*res://scripts/autoload/audio_service.gd"
 SceneRouter="*res://scripts/autoload/scene_router.gd"
+NetSession="*res://scripts/net/net_session.gd"
 
 [debug]
 
