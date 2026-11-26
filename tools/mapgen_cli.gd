@@ -1,0 +1,56 @@
+extends SceneTree
+## Массовая генерация карт:
+##   godot --headless --path . -s tools/mapgen_cli.gd -- --seed N --stars K --players P --out file.json [--count C]
+## При --count C пишет file_001.json … file_00C.json с seed N, N+1, …
+## Относительный путь считается от папки проекта.
+
+const USAGE := "использование: -- --out file.json [--seed N] [--stars K] [--players 2..4] [--count C]"
+
+
+func _initialize() -> void:
+	var options: Dictionary = {"--seed": "1", "--stars": "20", "--players": "2", "--count": "", "--out": ""}
+	var args := OS.get_cmdline_user_args()
+	for i: int in range(0, args.size(), 2):
+		var key := args[i]
+		if not options.has(key) or i + 1 >= args.size() or (key != "--out" and not args[i + 1].is_valid_int()):
+			_fail("неверный аргумент %s\n%s" % [key, USAGE])
+			return
+		options[key] = args[i + 1]
+	var out: String = options["--out"]
+	var players := int(options["--players"] as String)
+	var stars := int(options["--stars"] as String)
+	var batch: bool = options["--count"] != ""
+	var count := int(options["--count"] as String) if batch else 1
+	if out.is_empty() or players < 2 or players > 4 or stars < players or count < 1:
+		_fail(USAGE)
+		return
+	var directory := out.get_base_dir()
+	if not directory.is_empty():
+		DirAccess.make_dir_recursive_absolute(directory)
+
+	for i: int in count:
+		var p := MapGen.Params.new()
+		p.seed = int(options["--seed"] as String) + i
+		p.star_count = stars
+		p.player_count = players
+		var level := MapGen.generate(p)
+		var path := out
+		if batch:
+			path = "%s_%03d.%s" % [out.get_basename(), i + 1, "json" if out.get_extension().is_empty() else out.get_extension()]
+		var errors: PackedStringArray = LevelIO.parse(LevelIO.to_json(level))["errors"]
+		if not errors.is_empty():
+			_fail("seed %d: %s" % [p.seed, "; ".join(errors)])
+			return
+		var error := LevelIO.save_file(level, path)
+		if error != OK:
+			_fail("не удалось сохранить %s: %s" % [path, error_string(error)])
+			return
+		print("%s: seed %d, звёзд %d, разница стартов %.1f %%" % [path, p.seed, level.stars.size(), MapGen.fairness(level) * 100.0])
+		if level.stars.size() < stars:
+			print("  внимание: поместилось только %d звёзд из %d" % [level.stars.size(), stars])
+	quit(0)
+
+
+func _fail(message: String) -> void:
+	printerr(message)
+	quit(1)
