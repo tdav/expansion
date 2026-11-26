@@ -1,0 +1,256 @@
+class_name Game extends Node2D
+## Игровая партия: владеет Sim, собирает отображение, HUD и ввод.
+##
+## Порядок использования: instantiate Game.tscn → setup(level, mode, options) → add_controller(...).
+## setup можно звать до или после добавления в дерево, но только один раз.
+## Узлы из $Controllers обрабатываются только в состоянии PLAYING
+## (кому нужен ход в паузе — задаёт себе process_mode = ALWAYS).
+## Колбэки *_sink подменяются снаружи; по умолчанию restart и menu идут в SceneRouter.
+
+enum State { LOADING, PLAYING, PAUSED, VICTORY, DEFEAT }
+
+signal command_issued(cmd: Dictionary)  # каждая команда игрока в формате Sim.apply_command
+signal state_changed(new_state: State)
+
+const MIN_WINDOW := Vector2i(1280, 720)
+const RESULT_DELAY := 0.8  # с: дать увидеть вспышку последнего захвата
+const LOSS_COLOR := Color("#ff2d2d")
+
+var sim: Sim
+var local_player_id: int = 1
+var command_sink: Callable  # по умолчанию sim.apply_command; сеть подменяет
+var restart_sink: Callable
+var menu_sink: Callable
+var next_sink: Callable  # если задан, после победы есть кнопка «Дальше»
+
+var level: LevelData
+var mode: SceneRouter.Mode = SceneRouter.Mode.RANDOM
+var options: Dictionary = {}
+var state: State = State.LOADING
+var send_pct: float = 1.0
+var stepping: bool = false  # идёт sim.step: запуски в это время — вейпоинты
+
+var controllers: Node = Node.new()
+var palette: Palette
+var background: Background
+var lane_view: LaneView
+var fleet_layer: FleetLayer
+var star_views: Dictionary = {}  # id звезды -> StarView
+var overlay: GameOverlay
+var camera: CameraRig
+var input_controller: InputController
+var hud: Hud
+var upgrade_menu: UpgradeMenu
+var pause_menu: PauseMenu
+var result_panel: ResultPanel
+
+
+func _init() -> void:
+	controllers.name = "Controllers"
+	controllers.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(controllers)
+
+
+func _ready() -> void:
+	get_window().min_size = MIN_WINDOW
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	if camera != null:
+		camera.make_current()
+		camera.fit()
+	AudioService.play_music(&"battle")
+
+
+func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dictionary) -> void:
+	assert(sim == null, "Game.setup вызывается один раз")
+	level = level_data
+	mode = game_mode
+	options = game_options
+	sim = Sim.from_level(level)
+	local_player_id = int(options.get("local_player_id", SettingsService.local_player_id))
+	if command_sink.is_null():
+		command_sink = sim.apply_command
+	# SettingsService реализует W3-C: пока поля нет, get() вернёт null
+	palette = Palette.new(SettingsService.get("colorblind") == true)
+
+	background = Background.new()
+	add_child(background)
+	var world := Node2D.new()
+	world.name = "World"
+	add_child(world)
+	lane_view = LaneView.new()
+	world.add_child(lane_view)
+	lane_view.bind(sim)
+	fleet_layer = FleetLayer.new()
+	fleet_layer.palette = palette
+	world.add_child(fleet_layer)
+	fleet_layer.bind(sim)
+	for star: StarState in sim.stars:
+		var view := StarView.new()
+		world.add_child(view)
+		view.bind(star, palette)
+		star_views[star.id] = view
+	overlay = GameOverlay.new()
+	overlay.game = self
+	world.add_child(overlay)
+
+	camera = CameraRig.new()
+	camera.map_size = Vector2(level.size)
+	camera.background = background
+	add_child(camera)
+	input_controller = InputController.new()
+	input_controller.game = self
+	add_child(input_controller)
+	hud = Hud.new(self)
+	add_child(hud)
+	upgrade_menu = UpgradeMenu.new(self)
+	add_child(upgrade_menu)
+	pause_menu = PauseMenu.new(self)
+	add_child(pause_menu)
+	result_panel = ResultPanel.new(self)
+	add_child(result_panel)
+
+	sim.star_captured.connect(_on_star_captured)
+	sim.fleet_launched.connect(_on_fleet_launched)
+	sim.game_over.connect(finish)
+	camera.fit()
+	if is_inside_tree():
+		camera.make_current()
+	set_state(State.PLAYING)
+	refresh_views()
+
+
+## Точка расширения: ИИ-драйвер, сетевой контроллер, туториал.
+func add_controller(node: Node) -> void:
+	controllers.add_child(node)
+
+
+## Команда игрока. false — отклонена (sink без результата считается принявшим).
+func issue(cmd: Dictionary) -> bool:
+	command_issued.emit(cmd)
+	var result: Variant = command_sink.call(cmd)
+	return result != false
+
+
+func upgrade(star_id: int, kind: StarState.Upgrade) -> void:
+	if not issue({"t": "up", "p": local_player_id, "s": star_id, "k": int(kind)}):
+		deny(star_id)
+
+
+## Отказ: звук и мигание звезды красным.
+func deny(star_id: int) -> void:
+	Events.deny.emit()
+	if star_views.has(star_id):
+		(star_views[star_id] as StarView).flash(LOSS_COLOR)
+
+
+func set_speed(value: float) -> void:
+	sim.game_speed = clampf(snappedf(value, Balance.GAME_SPEED_STEP), Balance.GAME_SPEED_MIN, Balance.GAME_SPEED_MAX)
+
+
+## with_menu — пауза-меню по Esc, без него — тактическая пауза по Space.
+func set_paused(on: bool, with_menu: bool = false) -> void:
+	if state != State.PLAYING and state != State.PAUSED:
+		return
+	pause_menu.visible = on and with_menu
+	set_state(State.PAUSED if on else State.PLAYING)
+
+
+func set_state(new_state: State) -> void:
+	state = new_state
+	controllers.process_mode = Node.PROCESS_MODE_INHERIT if state == State.PLAYING else Node.PROCESS_MODE_DISABLED
+	if state != State.PLAYING:
+		input_controller.cancel_drag()
+		upgrade_menu.close()
+	state_changed.emit(state)
+
+
+func restart() -> void:
+	if restart_sink.is_valid():
+		restart_sink.call()
+	else:
+		SceneRouter.goto_game(level, mode, options)
+
+
+func to_menu() -> void:
+	if menu_sink.is_valid():
+		menu_sink.call()
+	else:
+		SceneRouter.goto_menu()
+
+
+## Один кадр партии.
+func advance(delta: float) -> void:
+	if state != State.PLAYING:
+		return
+	stepping = true
+	sim.step(delta)
+	stepping = false
+	# в партии на 3-4 игроков локальный выбывает раньше, чем определится победитель
+	if state == State.PLAYING and not sim.is_alive(local_player_id):
+		finish(-1)
+
+
+func finish(winner_id: int) -> void:
+	if state == State.VICTORY or state == State.DEFEAT:
+		return
+	var won := winner_id == local_player_id
+	pause_menu.visible = false
+	set_state(State.VICTORY if won else State.DEFEAT)
+	Events.game_over.emit(winner_id)
+	var moves := sim.moves_of(local_player_id)
+	var stars := ResultPanel.stars_for(won, sim.elapsed, moves, level.challenges)
+	if mode == SceneRouter.Mode.CAMPAIGN and SaveService.has_method("record_result"):
+		stars = SaveService.call("record_result", level.id, won, sim.elapsed, moves, level.challenges)
+	result_panel.open(won, stars, sim.elapsed, moves, RESULT_DELAY)
+
+
+func refresh_views() -> void:
+	var skin: Variant = SettingsService.get("skin")
+	for star: StarState in sim.stars:
+		var view: StarView = star_views[star.id]
+		var wanted: StringName = &"default"
+		if star.owner == local_player_id and skin != null:
+			wanted = StringName(str(skin))
+		if view.skin != wanted:
+			view.skin = wanted
+		view.refresh()
+	fleet_layer.refresh()
+	input_controller.refresh()
+	overlay.queue_redraw()
+	hud.refresh()
+	upgrade_menu.refresh()
+
+
+func _process(delta: float) -> void:
+	if sim == null:
+		return
+	advance(delta)
+	refresh_views()
+
+
+func _on_viewport_resized() -> void:
+	if camera != null and not camera.user_moved:
+		camera.fit()
+
+
+func _on_star_captured(star_id: int, old_owner: int, new_owner: int) -> void:
+	var view: StarView = star_views[star_id]
+	if new_owner == local_player_id:
+		view.flash(Color.WHITE)
+		overlay.popup(view.star.pos, "+звезда", palette.color_of(new_owner))
+	elif old_owner == local_player_id:
+		view.flash(LOSS_COLOR)
+		camera.shake()
+	else:
+		view.flash(palette.color_of(new_owner))
+	Events.star_captured.emit(star_id, old_owner, new_owner)
+
+
+func _on_fleet_launched(fleet_id: int) -> void:
+	# вейпоинты шлют по кораблю на каждом шаге — без звука
+	if stepping:
+		return
+	for fleet: FleetState in sim.fleets:
+		if fleet.id == fleet_id:
+			Events.fleet_sent.emit(fleet.owner, fleet.count)
+			return
