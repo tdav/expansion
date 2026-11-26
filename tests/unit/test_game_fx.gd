@@ -86,3 +86,29 @@ func test_waypoint_stream_gets_one_label() -> void:
 	layer.bind(sim)
 	assert_eq(layer.labels.size(), 1)
 	assert_eq(layer.labels[0]["count"], 3)
+
+
+func test_clash_fx_spawns_once_per_record() -> void:
+	var sim := _sim([1, 2])
+	var layer := ClashFx.new()
+	add_child_autofree(layer)
+	layer.bind(sim, Palette.new())
+	sim.recent_clashes.append({"pos": Vector2(40.0, 0.0), "owners": [1, 2], "at": 1.0})
+	layer.refresh()
+	layer.refresh()
+	assert_eq(layer.get_child_count(), 1, "запись из прошлого кадра не повторяется")
+	var burst := layer.get_child(0) as Burst
+	assert_eq(burst.position, Vector2(40.0, 0.0))
+	assert_eq(burst.color, layer.palette.color_of(1))
+	assert_eq(burst.other, layer.palette.color_of(2))
+	# вторая встреча того же тика: время то же, место другое
+	sim.recent_clashes.append({"pos": Vector2(60.0, 0.0), "owners": [1, 2], "at": 1.0})
+	layer.refresh()
+	assert_eq(layer.get_child_count(), 2)
+	# клиент сети каждый снимок получает те же записи новыми объектами
+	var copy: Array[Dictionary] = []
+	for record: Dictionary in sim.recent_clashes:
+		copy.append(record.duplicate(true))
+	sim.recent_clashes = copy
+	layer.refresh()
+	assert_eq(layer.get_child_count(), 2)
