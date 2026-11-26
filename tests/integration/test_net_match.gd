@@ -14,6 +14,15 @@ var server_port: int = 0
 var start_error: String = ""
 
 
+## Перехватывает то, что NetSession отправил бы серверу.
+class SpyClient:
+	extends SignalRClient
+	var sent: Array = []
+
+	func send(target: String, args: Array) -> void:
+		sent.append([target, args])
+
+
 func after_all() -> void:
 	for pid: int in pids:
 		if OS.is_process_running(pid):
@@ -124,6 +133,7 @@ func test_client_applies_snapshot_and_interpolates() -> void:
 
 func test_client_command_prechecked_without_changing_state() -> void:
 	var client := _game("client", {"local_player_id": 2})
+	client.apply_host_snapshot(_snap(client.game.sim))
 	assert_true(client.game.issue({"t": "send", "p": 2, "src": [1], "dst": 5, "pct": 1.0}))
 	assert_eq(client.game.sim.fleets.size(), 0)
 	assert_false(client.game.issue({"t": "send", "p": 2, "src": [0], "dst": 2, "pct": 1.0}))
@@ -134,6 +144,135 @@ func test_client_cannot_pause() -> void:
 	client.game.set_paused(true)
 	await wait_physics_frames(2)
 	assert_eq(client.game.state, Game.State.PLAYING)
+
+
+func _snap(sim: Sim, paused: bool = false) -> Dictionary:
+	return {"k": "snap", "s": sim.to_snapshot(), "speed": 1.0, "paused": paused}
+
+
+## Подменяет транспорт на время одного действия и возвращает разосланные хостом сообщения.
+func _broadcasts(action: Callable) -> Array:
+	var original := NetSession.client
+	var spy: SpyClient = autofree(SpyClient.new())
+	NetSession.client = spy
+	action.call()
+	NetSession.client = original
+	return spy.sent.map(func(sent: Array) -> Dictionary: return JSON.parse_string(sent[1][0]))
+
+
+# итог партии не должен зависеть от того, влез ли снимок в лимит
+func test_host_sends_end_separately_from_snapshot() -> void:
+	var host := _game("host", {"members": {"guest": 2}})
+	var is_end := func(data: Dictionary) -> bool: return data["k"] == "end"
+	var ends: Array = _broadcasts(host.send_snapshot.bind(2)).filter(is_end)
+	assert_eq(ends.size(), 1)
+	if ends.size() == 1:
+		assert_eq(int(ends[0]["w"]), 2)
+	assert_eq(_broadcasts(host.send_snapshot).filter(is_end).size(), 0)
+
+
+func test_client_finishes_on_end_message() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	NetSession.in_match = true
+	NetSession.on_message("FromHost", [JSON.stringify({"k": "end", "w": 2})])
+	assert_eq(client.game.state, Game.State.VICTORY)
+
+
+# сервер считает размер сообщения после экранирования строки внутри arguments
+func test_broadcast_limit_counts_escaping() -> void:
+	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": "\"".repeat(90 * 1024)})).size(), 0)
+	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": "a".repeat(190 * 1024)})).size(), 1)
+
+
+func _press(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	get_viewport().push_input(event)
+
+
+func test_client_cannot_change_speed() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	assert_false(client.game.hud.speed_slider.editable)
+	for action: StringName in [&"speed_up", &"speed_down"]:
+		_press(action)
+		assert_eq(client.game.sim.game_speed, 1.0, str(action))
+
+
+func test_host_can_change_speed() -> void:
+	var host := _game("host", {"members": {"guest": 2}})
+	assert_true(host.game.hud.speed_slider.editable)
+	_press(&"speed_up")
+	assert_gt(host.game.sim.game_speed, 1.0)
+
+
+func test_client_command_denied_until_host_ready_and_on_pause() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	var command := {"t": "send", "p": 2, "src": [1], "dst": 5, "pct": 1.0}
+	assert_false(client.game.issue(command), "снимка от хоста ещё не было")
+	client.apply_host_snapshot(_snap(client.game.sim, true))
+	assert_false(client.game.issue(command), "хост на паузе")
+	client.apply_host_snapshot(_snap(client.game.sim))
+	assert_true(client.game.issue(command))
+
+
+func test_host_limits_command_rate() -> void:
+	var host := _game("host", {"members": {"guest": 2, "other": 1}})
+	var waypoint := {"k": "cmd", "c": {"t": "wp", "p": 2, "src": 1, "dst": 5}}
+	for i: int in 50:
+		host.on_client_payload("guest", waypoint)
+	assert_between(host.accepted, 1, 10)
+	assert_eq(host.accepted + host.rejected, 50)
+	# лимит свой у каждого отправителя
+	assert_true(host.on_client_payload("other", {"k": "cmd", "c": {"t": "wp", "p": 1, "src": 0, "dst": 2}}))
+	OS.delay_msec(150)  # окно меряется настоящим временем, а не физическими кадрами
+	assert_true(host.on_client_payload("guest", waypoint), "в следующем окне команды снова принимаются")
+
+
+func test_client_ignores_broken_snapshot() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	var sim := client.game.sim
+	var before := sim.to_snapshot()
+	for broken: Dictionary in [{"k": "snap"}, {"k": "snap", "s": 5, "speed": 1.0, "paused": false},
+			{"k": "snap", "s": before, "paused": false}, {"k": "snap", "s": before, "speed": 2.0, "paused": 1},
+			{"k": "snap", "s": {"v": 1}, "speed": 2.0, "paused": false}, {"k": "end", "w": "я"}]:
+		client.apply_host_snapshot(broken)
+		assert_eq(sim.game_speed, 1.0, str(broken).left(80))
+	var stranger := _snap(sim)
+	var extra: Dictionary = sim.stars[0].to_dict()
+	extra["id"] = 999
+	(stranger["s"]["stars"] as Array).append(extra)
+	client.apply_host_snapshot(stranger)
+	client.game.refresh_views()
+	assert_eq(sim.to_snapshot()["stars"], before["stars"])
+	assert_eq(client.game.state, Game.State.PLAYING)
+
+
+func test_finished_match_keeps_room() -> void:
+	for role: String in ["host", "client"]:
+		NetSession.room = {"id": "r", "name": "Комната", "hostId": "h", "members": []}
+		NetSession.in_match = true
+		var controller := _game(role, {"local_player_id": 2})
+		controller.game.finish(2)
+		assert_false(NetSession.in_match, "%s готов к следующему старту" % role)
+		remove_child(controller.game)
+		assert_false(NetSession.room.is_empty(), "%s остаётся в комнате" % role)
+
+
+func test_leaving_unfinished_match_leaves_room() -> void:
+	NetSession.room = {"id": "r", "name": "Комната", "hostId": "h", "members": []}
+	var controller := _game("client", {"local_player_id": 2})
+	remove_child(controller.game)
+	assert_true(NetSession.room.is_empty())
+
+
+func test_lobby_reopens_current_room() -> void:
+	NetSession.player_id = "h"
+	NetSession.room = {"id": "r", "name": "Комната", "hostId": "h", "members": [{"id": "h", "name": "Хост"}]}
+	var lobby: Control = LOBBY.instantiate()
+	add_child_autofree(lobby)
+	assert_true((lobby.get("room_view") as Control).visible)
+	assert_not_null(lobby.get("level"), "у вернувшегося хоста снова есть карта")
 
 
 func test_assign_slots() -> void:
@@ -250,6 +389,15 @@ func test_net_match_completes_with_winner() -> void:
 	assert_gt(float(host["ai_moves"]), 0.0, "ИИ хоста играл")
 	var winner_state: int = Game.State.VICTORY if client["winner"] == 2.0 else Game.State.DEFEAT
 	assert_eq(int(client["state"]), winner_state)
+
+
+func test_rematch_in_same_room() -> void:
+	if not await _server():
+		return
+	var results := await _play("rematch")
+	for role: String in ["host", "client"]:
+		assert_eq(results[role].get("rematch"), true, role)
+		assert_eq(results[role].get("same_room"), true, role)
 
 
 func test_remote_player_left_becomes_ai() -> void:

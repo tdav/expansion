@@ -8,6 +8,7 @@ extends Node
 ##     {"k":"lobby","busy":true}  — кто-то вошёл посреди партии
 ##     {"k":"start","level":<JSON уровня>,"members":{<id соединения>: <id игрока>}}
 ##     {"k":"snap","s":<Sim.to_snapshot()>,"speed":x,"paused":bool[,"end":<id победителя | -1>]}
+##     {"k":"end","w":<id победителя | -1>}  — дубль итога: проходит, даже если снимок не влез в лимит
 ##   клиент → хост (SendToHost):
 ##     {"k":"cmd","c":<команда Sim.apply_command>}
 
@@ -19,14 +20,15 @@ signal closed(reason: String)  # соединение оборвалось (не
 signal host_left
 signal member_left(member_id: String)
 signal client_payload(sender_id: String, data: Dictionary)  # только у хоста
-signal snapshot_received(data: Dictionary)  # только у клиента
+signal snapshot_received(data: Dictionary)  # только у клиента: "snap" или "end"
 
 const PROTOCOL_VERSION := 1
 const DEFAULT_PORT := 5080
 ## Команда клиента крошечная; всё крупнее — мусор или попытка подвесить хост.
 const MAX_CLIENT_PAYLOAD := 4096
-## Сервер рвёт соединение на сообщениях больше 256 КБ (с экранированием).
-const MAX_HOST_PAYLOAD := 200 * 1024
+## Сервер рвёт соединение на сообщениях больше 256 КБ. Предел — для payload уже после экранирования
+## (строкой внутри arguments); запас — на обёртку вызова.
+const MAX_HOST_PAYLOAD := 250 * 1024
 const HOST_LEFT_TEXT := "Хост покинул игру"
 
 var client: SignalRClient = SignalRClient.new()
@@ -36,6 +38,7 @@ var room: Dictionary = {}  # RoomInfo своей комнаты; пусто вн
 var in_match: bool = false
 var last_lobby: Dictionary = {}
 var last_snapshot: Dictionary = {}
+var last_end: Dictionary = {}  # клиент: сообщение "end", если оно пришло раньше, чем собралась сцена
 var lost_reason: String = ""  # почему пропала комната: партия читает это, если сигнал пришёл до неё
 var pending: Dictionary = {}  # id вызова -> Callable(result)
 var player_name: String = ""
@@ -146,8 +149,9 @@ func send_to_host(data: Dictionary) -> void:
 func broadcast(data: Dictionary) -> void:
 	var text := JSON.stringify(data)
 	# ponytail: огромный снимок пропускаем целиком; дельты или сжатие — если карты дорастут до тысяч флотов
-	if text.to_utf8_buffer().size() > MAX_HOST_PAYLOAD:
-		push_warning("NetSession: сообщение %d байт не отправлено" % text.length())
+	var size := JSON.stringify(text).to_utf8_buffer().size()
+	if size > MAX_HOST_PAYLOAD:
+		push_warning("NetSession: сообщение %d байт не отправлено" % size)
 		return
 	client.send("Broadcast", [text])
 
@@ -235,6 +239,10 @@ func _on_host_payload(data: Dictionary) -> void:
 			if in_match:
 				last_snapshot = data
 				snapshot_received.emit(data)
+		"end":
+			if in_match:
+				last_end = data
+				snapshot_received.emit(data)
 
 
 func _parse(text: String) -> Dictionary:
@@ -247,6 +255,7 @@ func _parse(text: String) -> Dictionary:
 func _launch(level: LevelData, options: Dictionary) -> void:
 	in_match = true
 	last_snapshot = {}
+	last_end = {}
 	SceneRouter.goto_game(level, SceneRouter.Mode.NETWORK, options)
 	# подключается после setup из SceneRouter, значит игра к этому моменту уже собрана
 	get_tree().scene_changed.connect(func() -> void:
@@ -262,6 +271,7 @@ func _reset_room() -> void:
 	in_match = false
 	last_lobby = {}
 	last_snapshot = {}
+	last_end = {}
 	lost_reason = ""
 
 

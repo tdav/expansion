@@ -237,6 +237,9 @@ func test_discovery_ignores_garbage() -> void:
 		'{"name":5,"port":5080,"version":1}',
 		'{"name":"x","port":"5080","version":1}',
 		'{"name":"x","port":70000,"version":1}',
+		'{"name":"без версии","port":5080}',
+		'{"name":"новая версия","port":5080,"version":2}',
+		'{"name":"строка","port":5080,"version":"1"}',
 		'{"name":"годный","port":5080,"version":1}',
 	]:
 		sender.put_packet(text.to_utf8_buffer())

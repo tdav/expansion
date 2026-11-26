@@ -65,3 +65,51 @@ func test_snapshot_of_other_version_is_ignored() -> void:
 	var before := sim.to_snapshot()
 	sim.apply_snapshot({"v": 2, "t": 0.0, "stars": [], "fleets": [], "players": [], "moves": {}})
 	assert_eq(sim.to_snapshot(), before)
+
+
+func test_snapshot_does_not_add_unknown_stars() -> void:
+	var sim := _busy_sim()
+	var snapshot := _wire(sim)
+	var extra: Dictionary = (snapshot["stars"][0] as Dictionary).duplicate()
+	extra["id"] = 999.0
+	(snapshot["stars"] as Array).append(extra)
+	var count := sim.stars.size()
+	sim.apply_snapshot(snapshot)
+	assert_eq(sim.stars.size(), count)
+	assert_null(sim.star_by_id(999))
+
+
+# Снимок приходит из сети: любое неверное поле — партия не меняется и скрипт не падает
+func test_broken_snapshot_is_ignored() -> void:
+	var sim := _busy_sim()
+	var before := sim.to_snapshot()
+	var good := _wire(sim)
+	good["t"] = 999.0  # применённый хоть частично снимок сразу виден
+	var broken: Array[Dictionary] = []
+	for key: String in ["v", "t", "stars", "fleets", "players", "moves"]:
+		var missing := good.duplicate(true)
+		missing.erase(key)
+		broken.append(missing)
+		var wrong := good.duplicate(true)
+		wrong[key] = "мусор"
+		broken.append(wrong)
+	# [список, поле, негодное значение]; null — поле удалено
+	for spec: Array in [["stars", "id", null], ["stars", "pos", [1.0]], ["stars", "owner", "1"],
+			["stars", "ships", []], ["stars", "size", 2.0], ["stars", "upgrade_level", 9.0], ["stars", "name", 1.0],
+			["fleets", "path", [0.0]], ["fleets", "path", [0.0, 999.0]], ["fleets", "path", "x"],
+			["fleets", "leg", 50.0], ["fleets", "leg", -1.0], ["fleets", "count", null],
+			["players", "color", "не цвет"], ["players", "ai", 1.0], ["players", "id", null]]:
+		var data := good.duplicate(true)
+		if spec[2] == null:
+			(data[spec[0]][0] as Dictionary).erase(spec[1])
+		else:
+			data[spec[0]][0][spec[1]] = spec[2]
+		broken.append(data)
+	for extra: Dictionary in [{"moves": {"1": "x"}}, {"anomalies": [{}]}, {"anomalies": 5.0},
+			{"next_fleet_id": []}, {"stars": [5.0]}]:
+		var data := good.duplicate(true)
+		data.merge(extra, true)
+		broken.append(data)
+	for data: Dictionary in broken:
+		sim.apply_snapshot(data)
+		assert_eq(sim.to_snapshot(), before, JSON.stringify(data).left(120))

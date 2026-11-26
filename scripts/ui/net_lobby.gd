@@ -77,8 +77,10 @@ func build() -> void:
 		_show_view()
 		_set_status(reason))
 	_show_view()
-	# вернулись из партии с живым соединением — список комнат устарел
-	if NetSession.is_online() and NetSession.room.is_empty():
+	# вернулись из партии: либо в свою комнату, либо к списку комнат, который успел устареть
+	if not NetSession.room.is_empty():
+		_on_room_changed()
+	elif NetSession.is_online():
 		NetSession.refresh_rooms()
 
 

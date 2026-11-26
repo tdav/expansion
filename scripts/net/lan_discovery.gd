@@ -1,6 +1,7 @@
 class_name LanDiscovery
 extends Node
 ## Слушает UDP-маячок Expansion.Server: {"name","port","version"}.
+## Серверы другой версии протокола пропускаются: подключиться к ним всё равно нельзя.
 
 ## Приходит на каждый маячок (раз в секунду с каждого сервера) — повторы отсеивает получатель.
 signal server_found(name: String, address: String, port: int)
@@ -42,6 +43,9 @@ func _process(_delta: float) -> void:
 		var data: Dictionary = json.data
 		var server_name: Variant = data.get("name")
 		var port: Variant = data.get("port")
+		var version: Variant = data.get("version")
+		if not version is float or version != NetSession.PROTOCOL_VERSION:
+			continue
 		if server_name is String and port is float and port >= 1.0 and port <= 65535.0:
 			server_found.emit(server_name as String, address, int(port as float))
 

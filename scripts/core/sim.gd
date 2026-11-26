@@ -17,7 +17,8 @@ class_name Sim extends RefCounted
 ##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()]}
 ## — ключи moves строковые (JSON).
 ## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
-## граф, game_speed и paused в снимок не входят.
+## звёзды берутся из уровня (незнакомые пропускаются), негодный снимок отбрасывается (false).
+## Граф, game_speed и paused в снимок не входят.
 
 signal star_captured(star_id: int, old_owner: int, new_owner: int)
 signal fleet_launched(fleet_id: int)
@@ -212,16 +213,49 @@ func to_snapshot() -> Dictionary:
 	}
 
 
-## Снимок от хоста своей комнаты: проверяется только версия.
-func apply_snapshot(s: Dictionary) -> void:
-	if int(s.get("v", 0)) != 1:
-		return
+## Снимок приходит из сети: сначала проверяются все поля, и только потом меняется состояние.
+## false — снимок отброшен целиком. Незнакомые звёзды не добавляются, флоты ходят только по знакомым.
+func apply_snapshot(s: Dictionary) -> bool:
+	var number := LevelIO.is_number
+	var whole := LevelIO.is_int
+	var text := func(v: Variant) -> bool: return v is String
+	var flag := func(v: Variant) -> bool: return v is bool
+	var point := LevelIO.is_point
+	# список словарей, в каждом из которых все поля проходят свою проверку
+	var rows := func(list: Variant, fields: Dictionary) -> bool:
+		return list is Array and (list as Array).all(func(d: Variant) -> bool:
+			return d is Dictionary and fields.keys().all(func(key: String) -> bool:
+				return (fields[key] as Callable).call((d as Dictionary).get(key))))
+	var known: Array = stars.map(func(star: StarState) -> int: return star.id)
+	var route := func(v: Variant) -> bool:
+		return v is Array and (v as Array).size() > 1 \
+				and (v as Array).all(func(id: Variant) -> bool: return whole.call(id) and known.has(int(id)))
+	var level_index := func(v: Variant) -> bool:
+		return whole.call(v) and int(v) >= 0 and int(v) < Balance.UPGRADE_COST.size()
+	var html := func(v: Variant) -> bool: return v is String and Color.html_is_valid(v as String)
+	var version: Variant = s.get("v")
+	var moved: Variant = s.get("moves")
+	if not (whole.call(version) and int(version) == 1 and number.call(s.get("t")) \
+			and whole.call(s.get("next_fleet_id", 0)) \
+			and moved is Dictionary and (moved as Dictionary).keys().all(text) \
+			and (moved as Dictionary).values().all(whole) \
+			and rows.call(s.get("stars"), {"id": whole, "pos": point, "size": text, "owner": whole,
+				"ships": number, "upgrade": text, "upgrade_level": level_index, "waypoint_target": whole,
+				"name": text}) \
+			and rows.call(s.get("fleets"), {"id": whole, "owner": whole, "count": whole, "path": route,
+				"leg": whole, "progress": number}) \
+			and (s["fleets"] as Array).all(func(d: Dictionary) -> bool:
+				return int(d["leg"]) >= 0 and int(d["leg"]) < (d["path"] as Array).size() - 1) \
+			and rows.call(s.get("players"), {"id": whole, "color": html, "ai": flag, "difficulty": text,
+				"aggression": number, "remote": flag, "prod_bonus": number}) \
+			and rows.call(s.get("anomalies", []), {"pos": point, "lane": point, "spawn_at": number,
+				"duration": number, "amount": whole, "taken_by": whole})):
+		return false
 	elapsed = float(s["t"])
 	for d: Dictionary in s["stars"]:
 		var fresh := StarState.from_dict(d)
 		var star := star_by_id(fresh.id)
 		if star == null:
-			stars.append(fresh)
 			continue
 		for key: String in ["pos", "size", "owner", "ships", "upgrade", "upgrade_level", "waypoint_target", "name"]:
 			star.set(key, fresh.get(key))
@@ -240,6 +274,7 @@ func apply_snapshot(s: Dictionary) -> void:
 		anomalies.append(Anomaly.from_dict(d))
 	is_over = false
 	accumulator = 0.0
+	return true
 
 
 func _tick(dt: float) -> void:
