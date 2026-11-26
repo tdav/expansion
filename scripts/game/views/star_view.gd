@@ -1,0 +1,149 @@
+class_name StarView extends Node2D
+## Звезда: неоновый контур цвета владельца, свечение, число кораблей, апгрейды, выделение.
+
+const RADII: Array[float] = [26.0, 34.0, 43.0, 54.0]  # радиус тела по StarState.Size
+const GLOW_SCALE := 2.5  # половина квада свечения в радиусах звезды
+const GLOW_SHADER := preload("res://assets/shaders/star_glow.gdshader")
+const BODY_COLOR := Color(0.035, 0.047, 0.09, 0.94)
+const FLASH_TIME := 0.3
+
+var star: StarState
+var palette: Palette
+var skin: StringName = &"default":
+	set(value):
+		skin = value
+		queue_redraw()
+
+var selected: bool = false
+var hovered: bool = false
+var flash_color: Color = Color.WHITE
+var flash_left: float = 0.0
+var pulse: float = 0.0
+var glow: MeshInstance2D = MeshInstance2D.new()
+var glow_material: ShaderMaterial = ShaderMaterial.new()
+
+
+func _init() -> void:
+	glow_material.shader = GLOW_SHADER
+	glow.mesh = QuadMesh.new()
+	glow.material = glow_material
+	glow.show_behind_parent = true
+	add_child(glow)
+	set_process(false)
+
+
+func bind(star_state: StarState, view_palette: Palette) -> void:
+	star = star_state
+	palette = view_palette
+	refresh()
+
+
+func refresh() -> void:
+	if star == null:
+		return
+	position = star.pos
+	var radius := RADII[star.size]
+	(glow.mesh as QuadMesh).size = Vector2.ONE * radius * GLOW_SCALE * 2.0
+	var flash_mix := flash_left / FLASH_TIME
+	glow_material.set_shader_parameter("glow_color", palette.color_of(star.owner).lerp(flash_color, flash_mix))
+	var base := 0.45 if star.owner == 0 else 1.0
+	glow_material.set_shader_parameter("intensity", base + flash_mix * 1.2 + (0.35 if hovered or selected else 0.0))
+	glow_material.set_shader_parameter("body_ratio", 1.0 / GLOW_SCALE)
+	queue_redraw()
+
+
+func set_selected(on: bool) -> void:
+	selected = on
+	pulse = 0.0
+	set_process(selected or flash_left > 0.0)
+	refresh()
+
+
+func set_hovered(on: bool) -> void:
+	hovered = on
+	refresh()
+
+
+func flash(color: Color) -> void:
+	flash_color = color
+	flash_left = FLASH_TIME
+	set_process(true)
+	refresh()
+
+
+func _process(delta: float) -> void:
+	pulse += delta
+	if flash_left > 0.0:
+		flash_left = maxf(flash_left - delta, 0.0)
+		refresh()
+	set_process(selected or flash_left > 0.0)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if star == null:
+		return
+	var radius := RADII[star.size]
+	var color := palette.color_of(star.owner).lerp(flash_color, flash_left / FLASH_TIME)
+	var style := Skins.params(skin)
+
+	# Внешний контур и внутренняя фигура. Только сплошные линии.
+	for layer: int in 2:
+		var sides: int = style["sides" if layer == 0 else "inner_sides"]
+		var spike: float = style["spike"] if layer == 0 else 1.0
+		var size: float = radius if layer == 0 else radius * float(style["inner"])
+		var count := 48 if sides == 0 else sides * (1 if spike == 1.0 else 2)
+		var points := PackedVector2Array()
+		for i: int in count:
+			var reach := size * (spike if spike < 1.0 and i % 2 == 1 else 1.0)
+			points.append(Vector2.from_angle(-PI / 2.0 + TAU * i / count) * reach)
+		if layer == 0:
+			draw_colored_polygon(points, BODY_COLOR)
+			draw_colored_polygon(points, Color(color, 0.12))
+		points.append(points[0])
+		if layer == 0:
+			draw_polyline(points, Color(color, 0.3), 8.0, true)
+			draw_polyline(points, color.lightened(0.25), 2.5, true)
+		else:
+			draw_polyline(points, Color(color, 0.45), 1.5, true)
+	if style["dot"]:
+		draw_circle(Vector2(0.0, -radius * 0.45), radius * 0.09, color.lightened(0.6), true, -1.0, true)
+
+	# Щит: сплошные шестиугольные рамки по уровню.
+	if star.upgrade == StarState.Upgrade.SHIELD:
+		for level: int in star.upgrade_level:
+			var frame := PackedVector2Array()
+			for i: int in 7:
+				frame.append(Vector2.from_angle(TAU * i / 6.0) * (radius + 11.0 + level * 7.0))
+			draw_polyline(frame, Color(color.lightened(0.5), 0.85), 2.0, true)
+
+	# Производство: шевроны «вверх» над звездой по уровню.
+	if star.upgrade == StarState.Upgrade.PROD:
+		for level: int in star.upgrade_level:
+			var top := Vector2(0.0, -radius - 15.0 - level * 8.0)
+			draw_polyline(PackedVector2Array([top + Vector2(-9.0, 6.0), top, top + Vector2(9.0, 6.0)]),
+					color.lightened(0.5), 2.5, true)
+
+	if hovered:
+		draw_circle(Vector2.ZERO, radius + 6.0, Color(1.0, 1.0, 1.0, 0.55), false, 1.5, true)
+
+	# Выделение: пульсирующее кольцо и четыре засечки.
+	if selected:
+		var ring := radius + 22.0 + sin(pulse * 5.0) * 3.0
+		draw_circle(Vector2.ZERO, ring, Color(1.0, 1.0, 1.0, 0.85), false, 2.0, true)
+		for i: int in 4:
+			var dir := Vector2.from_angle(PI / 4.0 + TAU * i / 4.0)
+			draw_line(dir * (ring + 3.0), dir * (ring + 11.0), Color.WHITE, 3.0, true)
+
+	if flash_left > 0.0:
+		var spread := 1.0 - flash_left / FLASH_TIME
+		draw_circle(Vector2.ZERO, radius * (1.0 + spread * 1.2), Color(flash_color, 1.0 - spread), false, 3.0, true)
+
+	var text := str(floori(star.ships))
+	var font_size := int(radius * 0.62)
+	var text_size := palette.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+	var baseline := Vector2(-text_size.x / 2.0, font_size * 0.36)
+	draw_string_outline(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, 6, BODY_COLOR)
+	draw_string(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, Color.WHITE)
+	if palette.colorblind:
+		palette.draw_mark(self, star.owner, Vector2(0.0, radius * 0.52), radius * 0.15)
