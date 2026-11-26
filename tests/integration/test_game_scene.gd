@@ -266,3 +266,30 @@ func test_wheel_zooms_to_cursor_and_home_fits() -> void:
 	_key(KEY_HOME)
 	assert_eq(game.camera.zoom, fit_zoom)
 	assert_eq(game.camera.position, fit_pos)
+
+
+func _random_battle(mode: SceneRouter.Mode, options: Dictionary = {}) -> Game:
+	var params := MapGen.Params.new()
+	params.seed = 3
+	params.player_count = 2
+	var battle: Game = SCENE.instantiate()
+	add_child_autofree(battle)
+	battle.setup(MapGen.generate(params), mode, options)
+	battle.set_process(false)
+	return battle
+
+
+func test_ai_players_get_driver_and_act() -> void:
+	var battle := _random_battle(SceneRouter.Mode.RANDOM)
+	assert_eq(battle.controllers.get_child_count(), 1, "один драйвер на всех ИИ")
+	for i: int in 30 * 60:
+		battle.advance(Balance.FIXED_DT)
+		for controller: Node in battle.controllers.get_children():
+			controller._process(Balance.FIXED_DT)
+	assert_gt(battle.sim.moves_of(2), 0)
+	assert_eq(battle.sim.moves_of(1), 0, "за человека ИИ не ходит")
+
+
+func test_network_ai_only_on_host() -> void:
+	assert_eq(_random_battle(SceneRouter.Mode.NETWORK, {"net_role": "client"}).controllers.get_child_count(), 0)
+	assert_eq(_random_battle(SceneRouter.Mode.NETWORK, {"net_role": "host"}).controllers.get_child_count(), 1)

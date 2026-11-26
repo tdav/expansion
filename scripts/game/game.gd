@@ -69,8 +69,7 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	local_player_id = int(options.get("local_player_id", SettingsService.local_player_id))
 	if command_sink.is_null():
 		command_sink = sim.apply_command
-	# SettingsService реализует W3-C: пока поля нет, get() вернёт null
-	palette = Palette.new(SettingsService.get("colorblind") == true)
+	palette = Palette.new(SettingsService.colorblind)
 
 	background = Background.new()
 	add_child(background)
@@ -116,6 +115,7 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	if is_inside_tree():
 		camera.make_current()
 	set_state(State.PLAYING)
+	_add_ai()
 	refresh_views()
 
 
@@ -199,18 +199,15 @@ func finish(winner_id: int) -> void:
 	Events.game_over.emit(winner_id)
 	var moves := sim.moves_of(local_player_id)
 	var stars := ResultPanel.stars_for(won, sim.elapsed, moves, level.challenges)
-	if mode == SceneRouter.Mode.CAMPAIGN and SaveService.has_method("record_result"):
-		stars = SaveService.call("record_result", level.id, won, sim.elapsed, moves, level.challenges)
+	if mode == SceneRouter.Mode.CAMPAIGN:
+		stars = SaveService.record_result(level.id, won, sim.elapsed, moves, level.challenges)
 	result_panel.open(won, stars, sim.elapsed, moves, RESULT_DELAY)
 
 
 func refresh_views() -> void:
-	var skin: Variant = SettingsService.get("skin")
 	for star: StarState in sim.stars:
 		var view: StarView = star_views[star.id]
-		var wanted: StringName = &"default"
-		if star.owner == local_player_id and skin != null:
-			wanted = StringName(str(skin))
+		var wanted: StringName = SettingsService.skin if star.owner == local_player_id else &"default"
 		if view.skin != wanted:
 			view.skin = wanted
 		view.refresh()
@@ -226,6 +223,17 @@ func _process(delta: float) -> void:
 		return
 	advance(delta)
 	refresh_views()
+
+
+## Один AIDriver ведёт всех ИИ-игроков. В сети ИИ считает только хост.
+func _add_ai() -> void:
+	if mode == SceneRouter.Mode.NETWORK and options.get("net_role") != "host":
+		return
+	if not sim.players.any(func(p: PlayerState) -> bool: return p.is_ai):
+		return
+	var driver := AIDriver.new()
+	add_controller(driver)
+	driver.setup(self)
 
 
 func _on_viewport_resized() -> void:

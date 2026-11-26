@@ -37,8 +37,9 @@ func handle(event: InputEvent) -> bool:
 		hovered = star_at(camera.screen_to_world(mouse_pos))
 		return false
 	if event.is_action_pressed(&"toggle_fullscreen"):
-		var window := game.get_window()
-		window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		SettingsService.fullscreen = not SettingsService.fullscreen
+		SettingsService.apply()
+		SettingsService.save()
 		return true
 	if event.is_action_pressed(&"camera_home"):
 		camera.fit()
