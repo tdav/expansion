@@ -6,6 +6,10 @@ config/name="Expansion"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[audio]
+
+buses/default_bus_layout="res://default_bus_layout.tres"
+
 [autoload]
 
 Events="*res://scripts/autoload/events.gd"
