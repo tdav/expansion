@@ -1,11 +1,12 @@
 extends GutTest
-## Скриптовый игрок проходит все 5 шагов обучения через события ввода и команды игры;
+## Скриптовый игрок проходит все 6 шагов обучения через события ввода и команды игры;
 ## плюс подключение AnomalyView и экран скинов.
 ## Звёзды: 0 — игрок, 1..3 — нейтралы, 4 — неприступный соперник.
 
 const SCENE := preload("res://scenes/tutorial/Tutorial.tscn")
 const SKINS := preload("res://scenes/menus/Skins.tscn")
 
+var tutorial: Node
 var game: Game
 var controller: TutorialController
 var commands: Array[Dictionary] = []
@@ -13,7 +14,7 @@ var commands: Array[Dictionary] = []
 
 func before_each() -> void:
 	commands.clear()
-	var tutorial: Node = SCENE.instantiate()
+	tutorial = SCENE.instantiate()
 	add_child_autofree(tutorial)
 	game = tutorial.get("game")
 	controller = tutorial.get("controller")
@@ -55,10 +56,12 @@ func _key(key: Key) -> void:
 
 func _expect_step(step: int) -> void:
 	await wait_process_frames(3)
-	assert_eq(controller.step, step)
+	var current: TutorialController = tutorial.get("controller")  # на шестом шаге контроллер новый
+	assert_eq(current.step, step)
 
 
-func test_scripted_player_passes_all_five_steps() -> void:
+## Проходит пять первых шагов обычными действиями.
+func _pass_five_steps() -> void:
 	assert_eq(game.mode, SceneRouter.Mode.TUTORIAL)
 	await _expect_step(0)  # без действий шаг не меняется
 
@@ -87,7 +90,45 @@ func test_scripted_player_passes_all_five_steps() -> void:
 	_key(KEY_SPACE)
 	await _expect_step(5)
 
+
+func test_scripted_player_passes_first_five_steps() -> void:
+	await _pass_five_steps()
 	assert_eq(commands.map(func(c: Dictionary) -> String: return c["t"]), ["send", "send", "wp", "up"])
+
+
+func test_tutorial_step6_requires_hover_all_kinds() -> void:
+	await _pass_five_steps()
+	game = tutorial.get("game")  # шестой шаг идёт на своём уровне
+	controller = tutorial.get("controller")
+	game.set_process(false)
+	assert_eq(game.level.id, "tutorial_special")
+	assert_eq(controller.step, 5)
+	assert_true(controller.next_button.visible)
+
+	var by_kind: Dictionary = {}
+	for star: StarState in game.sim.stars:
+		if star.kind != StarState.Kind.NORMAL:
+			by_kind[star.kind] = star.id
+	assert_eq(by_kind.size(), 4, "на уровне есть все типы особых звёзд")
+
+	var texts: Dictionary = {}
+	for kind: StarState.Kind in by_kind:
+		assert_true(controller.next_button.disabled)
+		controller.next_button.pressed.emit()  # рано: шаг не засчитан
+		await _expect_step(5)
+		var spot := _screen(by_kind[kind])
+		assert_false(controller.panel.get_global_rect().has_point(spot), "панель не закрывает звезду")
+		_move(spot)
+		await wait_process_frames(3)
+		texts[controller.hint.text] = true
+	assert_eq(texts.size(), 4, "у каждого типа своя подсказка")
+	assert_false(controller.next_button.disabled)
+	await _expect_step(5)  # без «Дальше» шаг не засчитан
+
+	controller.next_button.pressed.emit()
+	await _expect_step(6)
+	assert_false(controller.next_button.visible)
+	assert_false(controller.hint.visible)
 	assert_eq(controller.menu_button.theme_type_variation, &"PrimaryButton")
 
 
