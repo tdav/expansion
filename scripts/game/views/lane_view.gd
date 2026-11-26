@@ -43,21 +43,22 @@ func _draw() -> void:
 		draw_line(positions[lane.x], positions[lane.y], LANE_COLOR, 1.5, true)
 	if path.size() < 2:
 		return
-	var points := PackedVector2Array()
-	for id: int in path:
-		points.append(positions[id])
-	draw_polyline(points, Color(path_color, 0.22), 12.0, true)
-	draw_polyline(points, Color(path_color.lightened(0.3), 0.95), 3.0, true)
-	# Стрелки направления в середине каждого перехода
-	for i: int in points.size() - 1:
-		var dir := points[i].direction_to(points[i + 1])
-		var tip := points[i].lerp(points[i + 1], 0.5) + dir * 8.0
+	for i: int in path.size() - 1:
+		var from: Vector2 = positions[path[i]]
+		var to: Vector2 = positions[path[i + 1]]
+		# варп-переход идёт по дуге телепорт-пары, а не напрямик через карту
+		var warp: bool = sim.graph.warps.get(path[i], -1) == path[i + 1]
+		var line := SpecialLaneView.warp_points(from, to) if warp else PackedVector2Array([from, to])
+		draw_polyline(line, Color(path_color, 0.22), 12.0, true)
+		draw_polyline(line, Color(path_color.lightened(0.3), 0.95), 3.0, true)
+		# Стрелка направления в середине перехода
+		var half := (line.size() - 1) / 2
+		var dir := line[half].direction_to(line[half + 1])
+		var tip := line[half].lerp(line[half + 1], 0.5) + dir * 8.0
 		draw_colored_polygon(PackedVector2Array([tip, tip - dir * 16.0 + dir.orthogonal() * 8.0,
 				tip - dir * 16.0 - dir.orthogonal() * 8.0]), path_color.lightened(0.3))
-	# Огоньки бегут от источника к цели
-	for i: int in points.size() - 1:
-		var length := points[i].distance_to(points[i + 1])
+		# Огоньки бегут от источника к цели; варп мгновенный — на дуге их нет
 		var along := fposmod(phase * FLOW_SPEED, FLOW_STEP)
-		while along < length:
-			draw_circle(points[i].move_toward(points[i + 1], along), 3.5, Color.WHITE, true, -1.0, true)
+		while not warp and along < from.distance_to(to):
+			draw_circle(from.move_toward(to, along), 3.5, Color.WHITE, true, -1.0, true)
 			along += FLOW_STEP

@@ -48,6 +48,9 @@ func refresh() -> void:
 	for fleet: FleetState in sim.fleets:
 		if fleet.count <= 0 or fleet.leg + 1 >= fleet.path.size():
 			continue
+		# варп мгновенный: флот, на кадр числящийся на этом участке, не рисуется
+		if sim.graph.warps.get(fleet.path[fleet.leg], -1) == fleet.path[fleet.leg + 1]:
+			continue
 		var from: Vector2 = positions[fleet.path[fleet.leg]]
 		var to: Vector2 = positions[fleet.path[fleet.leg + 1]]
 		var dir := from.direction_to(to)
