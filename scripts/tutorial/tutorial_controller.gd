@@ -1,5 +1,5 @@
 class_name TutorialController extends CanvasLayer
-## Пять шагов обучения поверх обычной партии. Шаг засчитывается по действию игрока:
+## Шесть шагов обучения поверх обычной партии (шестой — на своём уровне, см. tutorial.gd). Шаг засчитывается по действию игрока:
 ## выделению, принятой команде (Game.command_issued) или состоянию партии.
 ## Сделанное заранее тоже засчитывается — застрять на шаге нельзя.
 
@@ -8,12 +8,15 @@ signal step_changed(step: int)
 const RULES := "res://scenes/menus/HowToPlay.tscn"
 const WIDTH := 780.0
 const TOP := 112.0  # px: ниже верхней панели HUD и надписи «ПАУЗА»
+const SPEED_STEP := 4
+const SPECIAL_STEP := 5
 const STEPS: Array[Array] = [
 	["Выделите звезду", "Щёлкните левой кнопкой по своей голубой звезде."],
 	["Отправьте корабли", "Теперь щёлкните по соседней серой звезде. Долю отправки меняют клавиши 1–4."],
 	["Настройте снабжение", "Зажмите правую кнопку на своей звезде и протяните к другой: новые корабли будут улетать туда сами."],
 	["Улучшите звезду", "Двойной щелчок по своей звезде, затем «Щит» или «Производство» (Q или E). Нужно 20 кораблей. Не копятся — снимите снабжение правым щелчком."],
 	["Скорость и пауза", "Измените скорость клавишами «+» или «−», затем нажмите пробел, чтобы остановить бой, и ещё раз — чтобы продолжить."],
+	["Особые звёзды", "Наведите курсор на каждую из четырёх особых звёзд, прочитайте подсказку и нажмите «Дальше»."],
 ]
 const DONE: Array = ["Обучение пройдено!", "Вы готовы к бою. На картах встречаются аномалии — зелёные искры: первый пролетевший флот получает корабли."]
 
@@ -23,20 +26,31 @@ var sent: bool = false
 var start_speed: float = 1.0
 var speed_changed: bool = false
 var was_paused: bool = false
+var seen: Dictionary = {}  # StarState.Kind -> true: на звезду этого типа уже наводили
+var confirmed: bool = false  # «Дальше» нажата после осмотра всех типов
+var hints: Dictionary = {
+	StarState.Kind.PULSAR: "Пульсар: каждые %d с бьёт импульсом — он и флоты рядом теряют %d %% кораблей, даже ваши. Уводите корабли заранее." 			% [roundi(Balance.PULSAR_PERIOD), roundi(Balance.PULSAR_LOSS * 100.0)],
+	StarState.Kind.TELEPORT: "Телепорт: две такие звезды связаны. Захватите обе — и ваши корабли будут перелетать между ними мгновенно.",
+	StarState.Kind.TRAP: "Ловушка: по линиям, ведущим к ней, все флоты летят медленнее. Спешите — ищите обход; обороняетесь — враг подойдёт нескоро.",
+	StarState.Kind.BLOCKER: "Блокиратор: %d с открыт, %d с закрыт. Пока закрыт, отправить корабли по его линиям нельзя; уже летящие долетят. Дождитесь открытия." 			% [roundi(Balance.BLOCKER_OPEN), roundi(Balance.BLOCKER_CLOSED)],
+}
 
 var counter: Label = Label.new()
 var heading: Label = Label.new()
 var body: Label = Label.new()
+var hint: Label = Label.new()
+var panel: PanelContainer = PanelContainer.new()
+var next_button: Button
 var rules_button: Button
 var restart_button: Button
 var menu_button: Button
 
 
-func _init(owner_game: Game) -> void:
+func _init(owner_game: Game, first_step: int = 0) -> void:
 	game = owner_game
+	step = first_step
 	layer = 2
 	process_mode = Node.PROCESS_MODE_ALWAYS  # шаг с паузой должен идти и на паузе
-	var panel := PanelContainer.new()
 	panel.theme = UiTheme.build()
 	panel.custom_minimum_size.x = WIDTH
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, int(TOP))
@@ -53,6 +67,10 @@ func _init(owner_game: Game) -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size.x = WIDTH - 40.0
 	box.add_child(body)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(WIDTH - 40.0, 56.0)  # две строки: панель не прыгает
+	hint.add_theme_color_override("font_color", UiTheme.ACCENT)
+	box.add_child(hint)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_theme_constant_override("separation", 12)
@@ -61,7 +79,9 @@ func _init(owner_game: Game) -> void:
 	rules_button = Hud.make_button("Правила", func() -> void: SceneRouter.goto_scene(RULES))
 	restart_button = Hud.make_button("Ещё раз", game.restart)
 	menu_button = Hud.make_button("В меню", game.to_menu)
-	for button: Button in [rules_button, restart_button, menu_button]:
+	next_button = Hud.make_button("Дальше", func() -> void: confirmed = seen.size() == hints.size())
+	next_button.theme_type_variation = &"PrimaryButton"
+	for button: Button in [rules_button, restart_button, menu_button, next_button]:
 		row.add_child(button)
 	game.command_issued.connect(_on_command_issued)
 	_show_step()
@@ -70,7 +90,14 @@ func _init(owner_game: Game) -> void:
 func _process(_delta: float) -> void:
 	if step >= STEPS.size():
 		return
-	if step == STEPS.size() - 1:
+	if step == SPECIAL_STEP:
+		var star := game.sim.star_by_id(game.input_controller.hovered)
+		if star != null and hints.has(star.kind):
+			seen[star.kind] = true
+			hint.text = hints[star.kind]
+			counter.text = "Шаг %d из %d · осмотрено типов: %d из %d" % [step + 1, STEPS.size(), seen.size(), hints.size()]
+			next_button.disabled = seen.size() < hints.size()
+	if step == SPEED_STEP:
 		speed_changed = speed_changed or not is_equal_approx(game.sim.game_speed, start_speed)
 		was_paused = was_paused or game.state == Game.State.PAUSED
 	if is_step_done():
@@ -95,6 +122,8 @@ func is_step_done() -> bool:
 				return s.owner == game.local_player_id and s.upgrade != StarState.Upgrade.NONE)
 		4:
 			return speed_changed and was_paused and game.state == Game.State.PLAYING
+		5:
+			return confirmed
 	return false
 
 
@@ -114,6 +143,9 @@ func _show_step() -> void:
 	counter.text = "Готово" if finished else "Шаг %d из %d" % [step + 1, STEPS.size()]
 	heading.text = text[0]
 	body.text = text[1]
+	hint.visible = step == SPECIAL_STEP
+	next_button.visible = step == SPECIAL_STEP
+	next_button.disabled = true
 	rules_button.visible = not finished
 	restart_button.visible = finished
 	menu_button.theme_type_variation = &"PrimaryButton" if finished else &""
