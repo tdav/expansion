@@ -1,0 +1,2 @@
+# Godot пишет LF: без этого .import «меняются» после каждого запуска при core.autocrlf=true
+* text=auto eol=lf
