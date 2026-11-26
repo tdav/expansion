@@ -1,5 +1,9 @@
 class_name Sim extends RefCounted
-## Симуляция партии. W1 фиксирует API (тела — заглушки), реализует W2-A.
+## Симуляция партии.
+##
+## step(dt) принимает реальное время и делает не больше MAX_STEPS_PER_CALL шагов по FIXED_DT;
+## каждый шаг продвигает партию на FIXED_DT * game_speed игрового времени (elapsed — игровое).
+## После game_over партия стоит и команды отклоняются.
 ##
 ## Команды apply_command:
 ##   {"t":"send","p":1,"src":[0,2],"dst":3,"pct":1.0}   -> cmd_send
@@ -7,15 +11,15 @@ class_name Sim extends RefCounted
 ##   {"t":"wpc","p":1,"src":0}                          -> cmd_clear_waypoint
 ##   {"t":"up","p":1,"s":2,"k":1}                       -> cmd_upgrade (k — StarState.Upgrade)
 ## После JSON все числа в команде — float: приводить через int()/float().
+## apply_command не проверяет, что отправитель — это игрок p: это дело сетевого слоя.
 ##
 ## Снимок: {"v":1,"t":elapsed,"stars":[StarState.to_dict()],"fleets":[FleetState.to_dict()],
-##          "players":[PlayerState.to_dict()],"moves":{"1":n}} — ключи moves строковые (JSON).
+##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n} — ключи moves строковые (JSON).
+## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
+## граф, game_speed и paused в снимок не входят.
 
-@warning_ignore("unused_signal")
 signal star_captured(star_id: int, old_owner: int, new_owner: int)
-@warning_ignore("unused_signal")
 signal fleet_launched(fleet_id: int)
-@warning_ignore("unused_signal")
 signal game_over(winner_id: int)  # -1 = нет победителя (все проиграли)
 
 var stars: Array[StarState] = []
@@ -25,6 +29,11 @@ var graph: StarGraph = StarGraph.new()
 var game_speed: float = 1.0
 var paused: bool = false
 var elapsed: float = 0.0
+
+var is_over: bool = false
+var moves: Dictionary = {}  # id игрока -> число ходов
+var next_fleet_id: int = 0
+var accumulator: float = 0.0  # реальное время, ещё не отыгранное шагами
 
 
 ## Копирует состояние уровня: партия не меняет LevelData.
@@ -39,61 +48,260 @@ static func from_level(level: LevelData) -> Sim:
 	return sim
 
 
-@warning_ignore("unused_parameter")
 func step(dt: float) -> void:
-	pass
+	if paused or is_over:
+		return
+	accumulator += maxf(dt, 0.0)
+	var steps := 0
+	# допуск, чтобы сумма долей FIXED_DT не теряла шаг из-за округления
+	while accumulator >= Balance.FIXED_DT - 1e-9 and not is_over:
+		if steps == Balance.MAX_STEPS_PER_CALL:
+			accumulator = 0.0  # остаток огромного dt отбрасывается
+			break
+		accumulator -= Balance.FIXED_DT
+		steps += 1
+		_tick(Balance.FIXED_DT * game_speed)
 
 
-@warning_ignore("unused_parameter")
 func cmd_send(player_id: int, src_ids: PackedInt32Array, dst: int, pct: float) -> bool:
-	return false
+	if is_over or not (pct > 0.0 and pct <= 1.0):
+		return false
+	var sent := false
+	var seen: Dictionary = {}
+	for src: int in src_ids:
+		var star := _own_star(player_id, src)
+		if star == null or src == dst or seen.has(src):
+			continue
+		seen[src] = true
+		var count := floori(star.ships * pct)
+		var path := path_for(player_id, src, dst)
+		if count < 1 or path.is_empty():
+			continue
+		_launch(star, count, path)
+		sent = true
+	if sent:
+		moves[player_id] = moves_of(player_id) + 1
+	return sent
 
 
-@warning_ignore("unused_parameter")
 func cmd_set_waypoint(player_id: int, src: int, dst: int) -> bool:
-	return false
+	var star := _own_star(player_id, src)
+	if is_over or star == null or src == dst or path_for(player_id, src, dst).is_empty():
+		return false
+	star.waypoint_target = dst
+	moves[player_id] = moves_of(player_id) + 1
+	return true
 
 
-@warning_ignore("unused_parameter")
 func cmd_clear_waypoint(player_id: int, src: int) -> bool:
-	return false
+	var star := _own_star(player_id, src)
+	if is_over or star == null or star.waypoint_target == -1:
+		return false
+	star.waypoint_target = -1
+	return true
 
 
-@warning_ignore("unused_parameter")
+## Тип апгрейда у звезды один: поверх щита производство не ставится, и наоборот.
 func cmd_upgrade(player_id: int, star_id: int, kind: StarState.Upgrade) -> bool:
-	return false
+	var star := _own_star(player_id, star_id)
+	if is_over or star == null or kind == StarState.Upgrade.NONE:
+		return false
+	if star.upgrade != StarState.Upgrade.NONE and star.upgrade != kind:
+		return false
+	var level := star.upgrade_level + 1 if star.upgrade == kind else 1
+	if level >= Balance.UPGRADE_COST.size() or star.ships < Balance.UPGRADE_COST[level]:
+		return false
+	star.ships -= Balance.UPGRADE_COST[level]
+	star.upgrade = kind
+	star.upgrade_level = level
+	return true
 
 
-@warning_ignore("unused_parameter")
+## Команда приходит из сети: любое неверное поле — false без ошибок скрипта.
 func apply_command(cmd: Dictionary) -> bool:
+	var type: Variant = cmd.get("t")
+	var player: Variant = cmd.get("p")
+	if not type is String or not LevelIO.is_int(player):
+		return false
+	var src: Variant = cmd.get("src")
+	var dst: Variant = cmd.get("dst")
+	match type as String:
+		"send":
+			var pct: Variant = cmd.get("pct")
+			if not src is Array or not (src as Array).all(LevelIO.is_int):
+				return false
+			if not LevelIO.is_int(dst) or not LevelIO.is_number(pct):
+				return false
+			return cmd_send(int(player), PackedInt32Array(src as Array), int(dst), float(pct))
+		"wp":
+			if not LevelIO.is_int(src) or not LevelIO.is_int(dst):
+				return false
+			return cmd_set_waypoint(int(player), int(src), int(dst))
+		"wpc":
+			if not LevelIO.is_int(src):
+				return false
+			return cmd_clear_waypoint(int(player), int(src))
+		"up":
+			var star_id: Variant = cmd.get("s")
+			var kind: Variant = cmd.get("k")
+			if not LevelIO.is_int(star_id) or not LevelIO.is_int(kind):
+				return false
+			if int(kind) < 0 or int(kind) >= StarState.UPGRADE_NAMES.size():
+				return false
+			return cmd_upgrade(int(player), int(star_id), int(kind) as StarState.Upgrade)
 	return false
 
 
-@warning_ignore("unused_parameter")
+## Кратчайший путь через звёзды игрока; пустой, если пути (или звезды) нет.
 func path_for(player_id: int, src: int, dst: int) -> PackedInt32Array:
-	return PackedInt32Array()
+	var positions: Dictionary = {}
+	for star: StarState in stars:
+		positions[star.id] = star.pos
+	if not positions.has(src) or not positions.has(dst):
+		return PackedInt32Array()
+	return graph.shortest_path(src, dst, positions,
+		func(id: int) -> bool: return star_by_id(id).owner == player_id)
 
 
-@warning_ignore("unused_parameter")
+## null, если звезды нет.
+func star_by_id(id: int) -> StarState:
+	for star: StarState in stars:
+		if star.id == id:
+			return star
+	return null
+
+
 func moves_of(player_id: int) -> int:
-	return 0
+	return moves.get(player_id, 0)
 
 
 ## Есть звёзды или флоты.
-@warning_ignore("unused_parameter")
 func is_alive(player_id: int) -> bool:
-	return false
+	return stars.any(func(s: StarState) -> bool: return s.owner == player_id) \
+		or fleets.any(func(f: FleetState) -> bool: return f.owner == player_id)
 
 
-## id победителя; -1, пока партия идёт.
+## id победителя (единственный владелец звёзд); -1, пока партия идёт.
 func winner() -> int:
-	return -1
+	var found := -1
+	for star: StarState in stars:
+		if star.owner == 0:
+			continue
+		if found != -1 and found != star.owner:
+			return -1
+		found = star.owner
+	return found
 
 
 func to_snapshot() -> Dictionary:
-	return {}
+	var moves_out: Dictionary = {}
+	for id: int in moves:
+		moves_out[str(id)] = moves[id]
+	return {
+		"v": 1,
+		"t": elapsed,
+		"stars": stars.map(func(s: StarState) -> Dictionary: return s.to_dict()),
+		"fleets": fleets.map(func(f: FleetState) -> Dictionary: return f.to_dict()),
+		"players": players.map(func(p: PlayerState) -> Dictionary: return p.to_dict()),
+		"moves": moves_out,
+		"next_fleet_id": next_fleet_id,
+	}
 
 
-@warning_ignore("unused_parameter")
+## Снимок от хоста своей комнаты: проверяется только версия.
 func apply_snapshot(s: Dictionary) -> void:
-	pass
+	if int(s.get("v", 0)) != 1:
+		return
+	elapsed = float(s["t"])
+	for d: Dictionary in s["stars"]:
+		var fresh := StarState.from_dict(d)
+		var star := star_by_id(fresh.id)
+		if star == null:
+			stars.append(fresh)
+			continue
+		for key: String in ["pos", "size", "owner", "ships", "upgrade", "upgrade_level", "waypoint_target", "name"]:
+			star.set(key, fresh.get(key))
+	fleets.clear()
+	for d: Dictionary in s["fleets"]:
+		fleets.append(FleetState.from_dict(d))
+	players.clear()
+	for d: Dictionary in s["players"]:
+		players.append(PlayerState.from_dict(d))
+	moves.clear()
+	for key: String in s["moves"]:
+		moves[key.to_int()] = int(s["moves"][key])
+	next_fleet_id = int(s.get("next_fleet_id", 0))
+	is_over = false
+	accumulator = 0.0
+
+
+func _tick(dt: float) -> void:
+	elapsed += dt
+	for star: StarState in stars:
+		_produce(star, dt)
+	# копия: обработчики сигналов могут запускать новые флоты во время обхода
+	for fleet: FleetState in fleets.duplicate():
+		_move(fleet, dt)
+	var winner_id := winner()
+	var nobody := fleets.is_empty() and stars.all(func(s: StarState) -> bool: return s.owner == 0)
+	if winner_id != -1 or nobody:
+		is_over = true
+		game_over.emit(winner_id)
+
+
+## Вейпоинт пересылает каждый целый произведённый корабль: накопленное и дробь остаются на звезде.
+## Полная звезда не производит, значит и не пересылает (§B.3).
+func _produce(star: StarState, dt: float) -> void:
+	var cap := Balance.cap(star)
+	if star.owner == 0 or star.ships >= cap:
+		return
+	var bonus := 1.0
+	for player: PlayerState in players:
+		if player.id == star.owner:
+			bonus = player.prod_bonus
+	var before := floori(star.ships)
+	star.ships = minf(star.ships + Balance.production(star, bonus) * dt, cap)
+	var fresh := floori(star.ships) - before
+	if star.waypoint_target == -1 or fresh < 1:
+		return
+	var path := path_for(star.owner, star.id, star.waypoint_target)
+	if path.size() > 1:
+		_launch(star, fresh, path)
+
+
+func _move(fleet: FleetState, dt: float) -> void:
+	fleet.progress += Balance.FLEET_SPEED * dt
+	while true:
+		var next := star_by_id(fleet.path[fleet.leg + 1])
+		var length := star_by_id(fleet.path[fleet.leg]).pos.distance_to(next.pos)
+		if fleet.progress < length:
+			return
+		# транзит только через свою звезду; чужая (в том числе захваченная в пути) — бой
+		if fleet.leg + 2 < fleet.path.size() and next.owner == fleet.owner:
+			fleet.leg += 1
+			fleet.progress -= length
+			continue
+		fleets.erase(fleet)
+		var old_owner := next.owner
+		Battle.arrive(next, fleet.owner, fleet.count)
+		if next.owner != old_owner:
+			star_captured.emit(next.id, old_owner, next.owner)
+		return
+
+
+## null, если звезды нет, она чужая или команда идёт от нейтрала.
+func _own_star(player_id: int, star_id: int) -> StarState:
+	var star := star_by_id(star_id)
+	return star if star != null and player_id > 0 and star.owner == player_id else null
+
+
+func _launch(star: StarState, count: int, path: PackedInt32Array) -> void:
+	star.ships -= count
+	var fleet := FleetState.new()
+	fleet.id = next_fleet_id
+	next_fleet_id += 1
+	fleet.owner = star.owner
+	fleet.count = count
+	fleet.path = path
+	fleets.append(fleet)
+	fleet_launched.emit(fleet.id)
