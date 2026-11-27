@@ -13,6 +13,7 @@ const FONT_SIZE := 28  # px карты
 # Цвет значка по StarState.Kind (у обычной значка нет)
 const KIND_COLORS: Array[Color] = [Color.WHITE, Color("#ffd54f"), Color("#e040fb"), Color("#69f0ae"), Color("#ff5252")]
 
+var marks := Palette.new()  # метки команд на стартах
 var level: LevelData = null:
 	set(value):
 		level = value
@@ -216,8 +217,10 @@ func _draw() -> void:
 	for lane: Vector2i in level.lanes:
 		draw_line(to_screen(star_by_id(lane.x).pos), to_screen(star_by_id(lane.y).pos), LANE_COLOR, maxf(1.0, 4.0 * scale_factor), true)
 	var colors: Dictionary = {}
+	var teams: Dictionary = {}
 	for player: PlayerState in level.players:
 		colors[player.id] = player.color
+		teams[player.id] = player.team
 	var font := get_theme_default_font()
 	var font_size := maxi(8, roundi(FONT_SIZE * scale_factor))
 	for star: StarState in level.stars:
@@ -253,3 +256,5 @@ func _draw() -> void:
 		var width := radius * 4.0
 		draw_string(font, center + Vector2(-width / 2.0, font_size * 0.35), str(floori(star.ships)),
 			HORIZONTAL_ALIGNMENT_CENTER, width, font_size, Color.WHITE)
+		marks.draw_team_mark(self, teams.get(star.owner, 0), center + Vector2(radius, radius * 0.8),
+				maxf(9.0, 18.0 * scale_factor))

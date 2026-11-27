@@ -40,6 +40,7 @@ var glow_material: ShaderMaterial = ShaderMaterial.new()
 var simple: bool = false  # упрощённый вид, задаёт Game по зуму
 var fogged: bool = false  # в тумане: звезду видели раньше, а сейчас нет
 var known_owner: int = 0  # владелец, каким его видели; действует только при fogged
+var team: int = 0  # команда показанного владельца, задаёт Game; 0 — метки нет
 var shown: Array = []  # то, что уже нарисовано: без изменений перерисовывать нечего
 
 
@@ -66,10 +67,11 @@ func refresh() -> void:
 	if star == null:
 		return
 	var state: Array = [star.pos, star.size, star.owner, floori(star.ships), star.upgrade, star.upgrade_level,
-			star.kind, skin, selected, hovered, flash_left, shift_left, simple, fogged]
+			star.kind, skin, selected, hovered, flash_left, shift_left, simple, fogged, team]
 	if fogged:
 		# что происходит на звезде сейчас, не видно: изменения не должны её перерисовывать
-		state = [star.pos, star.size, known_owner, star.kind, skin, selected, hovered, flash_left, shift_left, simple, fogged]
+		state = [star.pos, star.size, known_owner, star.kind, skin, selected, hovered, flash_left, shift_left, simple,
+				fogged, team]
 	if state == shown:
 		return
 	shown = state
@@ -240,6 +242,7 @@ func _draw() -> void:
 			Game.LOSS_COLOR if red else Color.WHITE)
 	if palette.colorblind:
 		palette.draw_mark(self, owner_shown(), Vector2(0.0, radius * 0.52), radius * 0.15)
+	palette.draw_team_mark(self, team, Vector2(radius * 0.86, radius * 0.72), maxf(radius * 0.3, 11.0))
 
 
 ## Белый обод, тёмная середина и ореол; цвет владельца даёт modulate.

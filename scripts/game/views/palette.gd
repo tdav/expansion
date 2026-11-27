@@ -27,6 +27,24 @@ func color_of(owner: int) -> Color:
 	return colors.get(owner, NEUTRAL)
 
 
+## Метка команды: 1 — круг с «1», 2 — квадрат с «2»; различима и без цвета. Без команды ничего.
+func draw_team_mark(canvas: CanvasItem, team: int, center: Vector2, radius: float) -> void:
+	if team == 0:
+		return
+	var back := Color(0.035, 0.047, 0.09)
+	if team == 1:
+		canvas.draw_circle(center, radius, back, true, -1.0, true)
+		canvas.draw_circle(center, radius, Color.WHITE, false, radius * 0.18, true)
+	else:
+		var box := Rect2(center - Vector2.ONE * radius * 0.9, Vector2.ONE * radius * 1.8)
+		canvas.draw_rect(box, back)
+		canvas.draw_rect(box, Color.WHITE, false, radius * 0.18)
+	var size := maxi(int(radius * 1.5), 8)
+	var width := font.get_string_size(str(team), HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+	canvas.draw_string(font, center + Vector2(-width / 2.0, size * 0.36), str(team),
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, Color.WHITE)
+
+
 ## Метка владельца: 1 — круг, 2 — треугольник, 3 — квадрат, 4 — крест, 5 — черта, 6 — две стойки.
 ## У нейтрала метки нет.
 func draw_mark(canvas: CanvasItem, owner: int, center: Vector2, radius: float) -> void:

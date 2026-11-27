@@ -247,22 +247,35 @@ func advance(delta: float) -> void:
 	stepping = false
 	# в партии на 3-4 игроков локальный выбывает раньше, чем определится победитель
 	# в сети выбывший остаётся зрителем (а выбывший хост продолжает считать партию)
-	if state == State.PLAYING and mode != SceneRouter.Mode.NETWORK and not sim.is_alive(local_player_id):
+	if state == State.PLAYING and mode != SceneRouter.Mode.NETWORK and not sim.side_alive(local_player_id):
 		finish(-1)
+
+
+## Имя участника для экранов: из лобби (options.names), иначе по номеру.
+func player_name(id: int) -> String:
+	if id == local_player_id:
+		return "Вы"
+	var names: Dictionary = options.get("names", {})
+	if names.has(str(id)):
+		return str(names[str(id)])
+	var ai := sim.players.any(func(p: PlayerState) -> bool: return p.id == id and p.is_ai)
+	return "%s %d" % ["ИИ" if ai else "Игрок", id]
 
 
 func finish(winner_id: int) -> void:
 	if state == State.VICTORY or state == State.DEFEAT:
 		return
-	var won := winner_id == local_player_id
+	# победа команды — победа и для выбывшего её игрока
+	var won := winner_id != -1 and sim.friendly(winner_id, local_player_id)
+	sim.is_over = true  # после конца туман открывает всё (у клиента сети партию считает хост)
 	pause_menu.visible = false
 	set_state(State.VICTORY if won else State.DEFEAT)
-	Events.game_over.emit(winner_id)
+	Events.game_over.emit(local_player_id if won else winner_id)
 	var moves := sim.moves_of(local_player_id)
 	var stars := ResultPanel.stars_for(won, sim.elapsed, moves, level.challenges)
 	if mode == SceneRouter.Mode.CAMPAIGN:
 		stars = SaveService.record_result(level.id, won, sim.elapsed, moves, level.challenges)
-	result_panel.open(won, stars, sim.elapsed, moves, RESULT_DELAY)
+	result_panel.open(won, stars, sim.elapsed, moves, RESULT_DELAY, winner_id)
 
 
 ## delta двигает плавное появление в тумане.
@@ -275,12 +288,14 @@ func refresh_views(delta: float = 0.0) -> void:
 	for star: StarState in sim.stars:
 		var view: StarView = star_views[star.id]
 		view.simple = simple
+		view.team = sim.team_of(star.owner)
 		if fog != null:
 			view.visible = fog.is_seen(star.id)
 			if not view.visible:
 				continue
 			view.fogged = not fog.is_visible(star.id)
 			view.known_owner = fog.owner_of(star.id)
+			view.team = sim.team_of(view.owner_shown())
 			var alpha := fog.alpha(star.id)
 			view.modulate = Color(FOG_TINT, alpha) if view.fogged else Color(1.0, 1.0, 1.0, alpha)
 		var wanted: StringName = SettingsService.skin if star.owner == local_player_id else &"default"

@@ -89,8 +89,8 @@ func _draw() -> void:
 		if fog != null and not (fog.is_seen(a.id) and fog.is_seen(b.id)):
 			continue
 		var points := warp_points(a.pos, b.pos)
-		# обе звезды у одного игрока — проход действует: дуга его цвета, с бегущими огоньками
-		var active := a.owner != 0 and a.owner == b.owner \
+		# обе звезды у игрока или его союзников — проход действует: дуга цвета владельца, с огоньками
+		var active := a.owner != 0 and sim.friendly(a.owner, b.owner) \
 				and (fog == null or (fog.is_visible(a.id) and fog.is_visible(b.id)))
 		var color: Color = palette.color_of(a.owner) if active else Palette.KIND_COLORS[StarState.Kind.TELEPORT]
 		draw_polyline(points, Color(color, 0.14), 9.0)

@@ -67,7 +67,7 @@ func owner_of(id: int) -> int:
 
 
 func sees_fleet(fleet: FleetState) -> bool:
-	return Visibility.fleet_visible(fleet, visible, player_id)
+	return Visibility.fleet_visible(fleet, visible, player_id, sim)
 
 
 ## Точка на маршрутах (вспышка боя): видна, если лежит на ребре с видимым концом.
