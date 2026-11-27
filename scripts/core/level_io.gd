@@ -108,6 +108,8 @@ static func parse(text: String) -> Dictionary:
 				paired.append(Vector2i(sid, int(pair)))
 			if not is_number(s.get("phase", 0)):
 				errors.append("звезда %d: phase должно быть числом" % sid)
+			if not is_number(s.get("switch_ready_at", 0)):
+				errors.append("звезда %d: switch_ready_at должно быть числом" % sid)
 			var target: Variant = s.get("waypoint_target", -1)
 			if not is_int(target):
 				errors.append("звезда %d: waypoint_target должен быть целым" % sid)

@@ -184,8 +184,14 @@ func issue(cmd: Dictionary) -> bool:
 	return result != false
 
 
-func upgrade(star_id: int, kind: StarState.Upgrade) -> void:
-	if not issue({"t": "up", "p": local_player_id, "s": star_id, "k": int(kind)}):
+## may_switch — звезду с апгрейдом другого типа перевести на kind (до уровня 1). При действии
+## на несколько звёзд выключается: иначе одно нажатие молча срезало бы уровни по всей карте.
+func upgrade(star_id: int, kind: StarState.Upgrade, may_switch: bool = true) -> void:
+	var star := sim.star_by_id(star_id)
+	var command := {"t": "up", "p": local_player_id, "s": star_id, "k": int(kind)}
+	if may_switch and star != null and star.upgrade != StarState.Upgrade.NONE and star.upgrade != kind:
+		command = {"t": "sw", "p": local_player_id, "s": star_id}
+	if not issue(command):
 		deny(star_id)
 
 

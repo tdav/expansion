@@ -100,7 +100,7 @@ func handle(event: InputEvent) -> bool:
 			if _is_own(hovered):
 				targets = [hovered]
 			for id: int in targets:
-				game.upgrade(id, kind)
+				game.upgrade(id, kind, targets.size() == 1)
 			game.upgrade_menu.close()
 			return true
 

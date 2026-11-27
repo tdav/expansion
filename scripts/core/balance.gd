@@ -8,6 +8,7 @@ const CLASH_FX_TIME := 0.6  # с игрового времени: столько
 const SHIELD_MULT := [1.0, 1.5, 2.0, 2.5]
 const PROD_MULT := [1.0, 1.5, 2.0, 2.5]
 const UPGRADE_COST := [0, 20, 40, 60]  # цена уровня i
+const UPGRADE_SWITCH_COOLDOWN := 5.0  # с игрового времени между переводами апгрейда одной звезды
 const PULSAR_PERIOD := 20.0  # с игрового времени между импульсами
 const PULSAR_LOSS := 0.3  # доля гарнизона и флотов, с округлением вниз
 const PULSAR_RADIUS := 180.0  # px: дальше флоты на рёбрах пульсара не задевает
@@ -55,6 +56,11 @@ static func production(star: StarState, prod_bonus: float = 1.0) -> float:
 
 static func shield_mult(star: StarState) -> float:
 	return SHIELD_MULT[star.upgrade_level] if star.upgrade == StarState.Upgrade.SHIELD else 1.0
+
+
+## Секунд до следующего возможного перевода апгрейда звезды; t — игровое время.
+static func switch_cooldown_left(star: StarState, t: float) -> float:
+	return maxf(star.switch_ready_at - t, 0.0)
 
 
 ## Все звёзды, кроме блокиратора, открыты всегда; t — игровое время (Sim.elapsed).

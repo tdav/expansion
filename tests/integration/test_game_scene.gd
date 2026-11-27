@@ -225,7 +225,11 @@ func test_upgrade_hotkeys_and_deny() -> void:
 	_click(0)
 	_key(KEY_Q)
 	assert_eq(game.sim.star_by_id(0).upgrade, StarState.Upgrade.SHIELD)
+	# другой тип на одной звезде — перевод, повторный сразу — отказ из-за паузы
 	_key(KEY_E)
+	assert_eq(game.sim.star_by_id(0).upgrade, StarState.Upgrade.PROD)
+	assert_signal_not_emitted(Events, "deny")
+	_key(KEY_Q)
 	assert_signal_emitted(Events, "deny")
 
 

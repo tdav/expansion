@@ -10,13 +10,14 @@ class_name Sim extends RefCounted
 ##   {"t":"wp","p":1,"src":0,"dst":3}                   -> cmd_set_waypoint
 ##   {"t":"wpc","p":1,"src":0}                          -> cmd_clear_waypoint
 ##   {"t":"up","p":1,"s":2,"k":1}                       -> cmd_upgrade (k — StarState.Upgrade)
+##   {"t":"sw","p":1,"s":2}                             -> cmd_switch_upgrade
 ## После JSON все числа в команде — float: приводить через int()/float().
 ## apply_command не проверяет, что отправитель — это игрок p: это дело сетевого слоя.
 ##
 ## Снимок: {"v":1,"t":elapsed,"stars":[StarState.to_dict()],"fleets":[FleetState.to_dict()],
 ##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()],
 ##          "clashes":[{"pos":[x,y],"owners":[a,b],"at":t}],"pulses":[{"star":id,"at":t}]}
-## — clashes, pulses и поля звёзд kind/pair/phase необязательны: в старом снимке их нет
+## — clashes, pulses и поля звёзд kind/pair/phase/switch_ready_at необязательны: в старом снимке их нет
 ## — ключи moves строковые (JSON).
 ## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
 ## звёзды берутся из уровня (незнакомые пропускаются), негодный снимок отбрасывается (false).
@@ -139,6 +140,20 @@ func cmd_upgrade(player_id: int, star_id: int, kind: StarState.Upgrade) -> bool:
 	return true
 
 
+## Перевод апгрейда на другой тип: бесплатно, сразу, с потерей уровней (становится 1),
+## не чаще раза в Balance.UPGRADE_SWITCH_COOLDOWN.
+func cmd_switch_upgrade(player_id: int, star_id: int) -> bool:
+	var star := _own_star(player_id, star_id)
+	if is_over or star == null or star.upgrade == StarState.Upgrade.NONE or star.upgrade_level < 1:
+		return false
+	if Balance.switch_cooldown_left(star, elapsed) > 0.0:
+		return false
+	star.upgrade = StarState.Upgrade.PROD if star.upgrade == StarState.Upgrade.SHIELD else StarState.Upgrade.SHIELD
+	star.upgrade_level = 1
+	star.switch_ready_at = elapsed + Balance.UPGRADE_SWITCH_COOLDOWN
+	return true
+
+
 ## Команда приходит из сети: любое неверное поле — false без ошибок скрипта.
 func apply_command(cmd: Dictionary) -> bool:
 	var type: Variant = cmd.get("t")
@@ -171,6 +186,9 @@ func apply_command(cmd: Dictionary) -> bool:
 			if int(kind) < 0 or int(kind) >= StarState.UPGRADE_NAMES.size():
 				return false
 			return cmd_upgrade(int(player), int(star_id), int(kind) as StarState.Upgrade)
+		"sw":
+			var star_id: Variant = cmd.get("s")
+			return LevelIO.is_int(star_id) and cmd_switch_upgrade(int(player), int(star_id))
 	return false
 
 
@@ -379,7 +397,8 @@ func apply_snapshot(s: Dictionary) -> bool:
 			and (s["stars"] as Array).all(func(d: Dictionary) -> bool:
 				var kind: Variant = d.get("kind", "normal")
 				return kind is String and StarState.KIND_NAMES.has(kind) \
-						and whole.call(d.get("pair", -1)) and number.call(d.get("phase", 0)))):
+						and whole.call(d.get("pair", -1)) and number.call(d.get("phase", 0)) \
+						and number.call(d.get("switch_ready_at", 0)))):
 		return false
 	elapsed = float(s["t"])
 	for d: Dictionary in s["stars"]:
@@ -387,7 +406,8 @@ func apply_snapshot(s: Dictionary) -> bool:
 		var star := star_by_id(fresh.id)
 		if star == null:
 			continue
-		for key: String in ["pos", "size", "owner", "ships", "upgrade", "upgrade_level", "waypoint_target", "name"]:
+		for key: String in ["pos", "size", "owner", "ships", "upgrade", "upgrade_level", "waypoint_target", "name",
+				"switch_ready_at"]:
 			star.set(key, fresh.get(key))
 		for key: String in ["kind", "pair", "phase"]:
 			if d.has(key):

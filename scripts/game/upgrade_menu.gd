@@ -1,9 +1,11 @@
 class_name UpgradeMenu extends CanvasLayer
-## Радиальное меню звезды: «Щит» слева, «Производство» справа.
+## Радиальное меню звезды: «Щит» слева, «Производство» справа. У звезды с апгрейдом кнопка
+## другого типа переводит на него (бесплатно, до уровня 1) и недоступна, пока идёт пауза перевода.
 
 const GAP := 18.0  # px от края звезды до кнопки
 const KINDS: Array[StarState.Upgrade] = [StarState.Upgrade.SHIELD, StarState.Upgrade.PROD]
 const TITLES: Array[String] = ["Щит (Q)", "Производство (E)"]
+const SWITCH_TITLES: Array[String] = ["Перевести на защиту (Q)", "Перевести на производство (E)"]
 
 var game: Game
 var star_id: int = -1  # -1 — меню закрыто
@@ -48,10 +50,16 @@ func refresh() -> void:
 	for i: int in KINDS.size():
 		var level := star.upgrade_level + 1 if star.upgrade == KINDS[i] else 1
 		var price := "ур. %d · цена %d" % [level, Balance.UPGRADE_COST[mini(level, Balance.UPGRADE_COST.size() - 1)]]
+		var title := TITLES[i]
+		var wait := 0.0
 		if star.upgrade != StarState.Upgrade.NONE and star.upgrade != KINDS[i]:
-			price = "занято другим"
+			title = SWITCH_TITLES[i]
+			price = "→ уровень 1"
+			wait = Balance.switch_cooldown_left(star, game.sim.view_time())
 		elif level >= Balance.UPGRADE_COST.size():
 			price = "максимум (ур. %d)" % star.upgrade_level
-		buttons[i].text = "%s\n%s" % [TITLES[i], price]
+		buttons[i].disabled = wait > 0.0
+		buttons[i].tooltip_text = "Перевести можно через %d с" % ceili(wait) if wait > 0.0 else ""
+		buttons[i].text = "%s\n%s" % [title, price]
 		var button_size := buttons[i].size
 		buttons[i].position = center + Vector2(-reach - button_size.x if i == 0 else reach, -button_size.y / 2.0)

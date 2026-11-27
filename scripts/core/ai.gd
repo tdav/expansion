@@ -218,6 +218,9 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 
 	# 3. Апгрейды: тыл — производство, фронт под угрозой — щит
 	if params["upgrades"]:
+		var front_ids: Dictionary = {}
+		for star: StarState in fronts:
+			front_ids[star.id] = true
 		for star: StarState in own:
 			var kind := StarState.Upgrade.PROD
 			if fronts.has(star):
@@ -230,6 +233,14 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 					continue
 				kind = StarState.Upgrade.SHIELD
 			if star.upgrade != StarState.Upgrade.NONE and star.upgrade != kind:
+				# переводим только 1-й уровень (вложенное не теряется): щит — в глубоком тылу,
+				# производство — на звезде, к которой уже летят
+				var deep := not front_ids.has(star.id) and not Array(sim.graph.neighbors(star.id)).any(
+						func(id: int) -> bool: return front_ids.has(id))
+				var wanted_here := deep if kind == StarState.Upgrade.PROD else enemy_in.has(star.id)
+				if star.upgrade_level == 1 and wanted_here \
+						and Balance.switch_cooldown_left(star, sim.elapsed) <= 0.0:
+					commands.append({"t": "sw", "p": player_id, "s": star.id})
 				continue
 			var level := star.upgrade_level + 1 if star.upgrade == kind else 1
 			if level >= Balance.UPGRADE_COST.size() or available[star.id] < Balance.UPGRADE_COST[level]:
