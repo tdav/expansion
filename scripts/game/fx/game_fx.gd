@@ -18,14 +18,14 @@ var music: StringName = &"battle"
 static func music_for(sim: Sim, local_id: int, old_owner: int, current: StringName) -> StringName:
 	if enemy_stars(sim, local_id) > 1:
 		return &"battle"
-	var enemy_lost := old_owner != 0 and old_owner != local_id
+	var enemy_lost := old_owner != 0 and not sim.friendly(old_owner, local_id)
 	return &"finale" if enemy_lost else current
 
 
 static func enemy_stars(sim: Sim, local_id: int) -> int:
 	var count := 0
 	for star: StarState in sim.stars:
-		if star.owner != 0 and star.owner != local_id:
+		if star.owner != 0 and not sim.friendly(star.owner, local_id):
 			count += 1
 	return count
 

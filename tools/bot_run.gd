@@ -1,5 +1,6 @@
 extends SceneTree
-## Бот-прогон: тупые боты играют до победы на скорости 1x — вдвоём duel.json и вшестером сгенерированную карту.
+## Бот-прогон: тупые боты играют до победы на скорости 1x — вдвоём duel.json, вшестером и 3 на 3
+## сгенерированную карту.
 ## Каждые 2 с бот шлёт 100 % с сильнейшей своей звезды в ближайшую достижимую чужую.
 
 const LEVEL_PATH := "res://data/levels/test/duel.json"
@@ -18,7 +19,10 @@ func _initialize() -> void:
 	params.player_count = Balance.MAX_PLAYERS
 	params.star_count = Balance.DEFAULT_STARS[Balance.MAX_PLAYERS]
 	params.map_size = MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[Balance.MAX_PLAYERS]]
-	for level: LevelData in [result["level"] as LevelData, MapGen.generate(params)]:
+	var levels: Array[LevelData] = [result["level"] as LevelData, MapGen.generate(params)]
+	params.teams = PackedInt32Array([1, 1, 1, 2, 2, 2])
+	levels.append(MapGen.generate(params))
+	for level: LevelData in levels:
 		if not play(level):
 			quit(1)
 			return
@@ -28,7 +32,7 @@ func _initialize() -> void:
 func play(level: LevelData) -> bool:
 	var sim := Sim.from_level(level)
 	var steps := 0
-	while sim.winner() == -1 and sim.elapsed < TIME_LIMIT:
+	while not sim.is_over and sim.elapsed < TIME_LIMIT:
 		if steps % BOT_PERIOD_STEPS == 0:
 			for player: PlayerState in sim.players:
 				act(sim, player.id)
@@ -37,7 +41,8 @@ func play(level: LevelData) -> bool:
 	if sim.winner() == -1:
 		printerr("BOT RUN FAIL: игроков %d, нет победителя за %.0f с" % [sim.players.size(), TIME_LIMIT])
 		return false
-	print("BOT RUN OK: players=%d winner=%d elapsed=%.1f moves=%s" % [sim.players.size(), sim.winner(), sim.elapsed, str(sim.moves)])
+	print("BOT RUN OK: players=%d teams=%s winner=%d elapsed=%.1f moves=%s" % [sim.players.size(), sim.has_teams(),
+			sim.winner(), sim.elapsed, str(sim.moves)])
 	return true
 
 
@@ -50,7 +55,7 @@ func act(sim: Sim, player_id: int) -> void:
 		return
 	var target: StarState = null
 	for star: StarState in sim.stars:
-		if star.owner == player_id or sim.path_for(player_id, source.id, star.id).is_empty():
+		if sim.friendly(star.owner, player_id) or sim.path_for(player_id, source.id, star.id).is_empty():
 			continue
 		if target == null or source.pos.distance_squared_to(star.pos) < source.pos.distance_squared_to(target.pos):
 			target = star

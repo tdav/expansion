@@ -61,9 +61,21 @@ func _init(owner_game: Game) -> void:
 	row.add_child(next_button)
 
 
-func open(won: bool, stars: int, time_s: float, moves: int, delay: float) -> void:
+func open(won: bool, stars: int, time_s: float, moves: int, delay: float, winner_id: int = -1) -> void:
 	title.text = "Победа!" if won else "Поражение"
 	summary.text = "Время %s    Ходов: %d" % [Hud.format_time(time_s), moves]
+	var sim := game.sim
+	if sim.has_teams() and winner_id != -1:
+		title.text = "Победа команды %d" % sim.team_of(winner_id)
+		var lines: PackedStringArray = ["Вы победили" if won else "Вы проиграли"]
+		for team: int in range(1, Balance.MAX_TEAMS + 1):
+			var names: PackedStringArray = []
+			for player: PlayerState in sim.players:
+				if player.team == team:
+					names.append(game.player_name(player.id))
+			lines.append("Команда %d: %s" % [team, ", ".join(names)])
+		lines.append(summary.text)
+		summary.text = "\n".join(lines)
 	next_button.visible = won and game.next_sink.is_valid()
 	# без целей (случайная битва, сеть) звёзды не из чего набирать — ряд не рисуем
 	star_row.visible = not game.level.challenges.is_empty()

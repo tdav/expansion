@@ -406,6 +406,54 @@ func test_lobby_scene_opens_offline() -> void:
 	assert_false((lobby.get("room_view") as Control).visible)
 
 
+func test_net_params_teams() -> void:
+	SceneRouter.game_scene = "res://tests/unit/router_stub/GameStub.tscn"
+	NetSession.player_id = "h"
+	var level: LevelData = LevelIO.load_file(DUEL)["level"]
+	var slots: Array[Dictionary] = [{"p": 1, "member": "h", "difficulty": -1, "team": 2, "name": "Хост"},
+			{"p": 2, "member": "", "difficulty": 1, "team": 1}]
+	var sent: Array = _broadcasts(func() -> void: NetSession.start_match(level, slots))
+	assert_eq(sent.size(), 1)
+	var start: Dictionary = sent[0]
+	var copy: LevelData = LevelIO.parse(str(start["level"]))["level"]
+	assert_eq(copy.players.map(func(p: PlayerState) -> int: return p.team), [2, 1])
+	assert_eq(start["names"], {"1": "Хост"})
+	await wait_process_frames(5)
+	var scene := get_tree().current_scene
+	assert_eq((scene.get("options") as Dictionary).get("names"), {"1": "Хост"})
+	scene.free()
+	SceneRouter.game_scene = SceneRouter.GAME_SCENE
+
+
+func test_lobby_start_requires_both_teams() -> void:
+	NetSession.player_id = "h"
+	NetSession.room = {"id": "r", "name": "Комната", "hostId": "h", "members": [{"id": "h", "name": "Хост"}]}
+	var lobby: Control = LOBBY.instantiate()
+	add_child_autofree(lobby)
+	lobby.set("choices", {2: PlayerState.Difficulty.NORMAL})
+	var original := NetSession.client
+	NetSession.client = autofree(SpyClient.new())
+	var option: OptionButton = lobby.get("team_option")
+	var start: Button = lobby.get("start_button")
+	option.select(1)
+	lobby.call("update_map")
+	assert_false(start.disabled, "по умолчанию игроки в разных командах")
+	lobby.set("team_choices", {1: 1, 2: 1})
+	lobby.call("update_map")
+	assert_true(start.disabled)
+	assert_string_contains(start.tooltip_text, "В каждой команде")
+	assert_string_contains((lobby.get("status_label") as Label).text, "В каждой команде")
+	lobby.set("team_choices", {1: 2, 2: 1})
+	lobby.call("update_map")
+	assert_false(start.disabled)
+	var level: LevelData = lobby.get("level")
+	assert_eq(level.players.map(func(p: PlayerState) -> int: return p.team), [2, 1])
+	option.select(0)
+	lobby.call("update_map")
+	assert_false((lobby.get("level") as LevelData).players.any(func(p: PlayerState) -> bool: return p.team != 0))
+	NetSession.client = original
+
+
 # --- сервер и два экземпляра игры ---
 
 func _wait_file(path: String, timeout_ms: int) -> String:

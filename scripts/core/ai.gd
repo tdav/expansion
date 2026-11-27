@@ -3,6 +3,7 @@ class_name AI extends RefCounted
 ## Особые звёзды (дизайн special-stars, §«ИИ»): с пульсара уходит перед импульсом, телепорт-пару
 ## ценит выше, закрытый блокиратор пережидает; ловушки и варп учтены во времени пути.
 ## Кластеры: чем ближе к полному владению, тем ценнее его звёзды; на входах своего держит гарнизон.
+## Команды: союзников не атакует, летает через их звёзды, подкрепляет их атакуемый фронт.
 ## Раз в тик: атака лучшей достижимой цели -> (Hard) атака с двух звёзд -> апгрейды ->
 ## подкрепление фронта из тыла. Состояние партии не меняет, кроме prod_bonus у Hard.
 
@@ -61,14 +62,14 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 	var strength: Dictionary = {}  # id врага -> корабли на звёздах
 	for star: StarState in sim.stars:
 		by_id[star.id] = star
-		if star.owner != 0 and star.owner != player_id:
+		if star.owner != 0 and not sim.friendly(star.owner, player_id):
 			strength[star.owner] = float(strength.get(star.owner, 0.0)) + star.ships
 	var leader := 0
 	for id: int in strength:
 		if leader == 0 or strength[id] > strength[leader]:
 			leader = id
 
-	var mine_in: Dictionary = {}  # id звезды -> мои корабли в пути
+	var mine_in: Dictionary = {}  # id звезды -> мои корабли в пути (и подкрепления союзников своим)
 	var enemy_in: Dictionary = {}  # к моей звезде — атака, к чужой — подкрепление владельца
 	if params["sees_fleets"]:
 		for fleet: FleetState in sim.fleets:
@@ -76,12 +77,17 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			var owner: int = (by_id[dst] as StarState).owner
 			if fleet.owner == player_id:
 				mine_in[dst] = int(mine_in.get(dst, 0)) + fleet.count
-			elif owner == player_id or owner == fleet.owner:
+			elif sim.are_allies(fleet.owner, player_id):
+				# чужую цель союзник берёт себе — на его удар не рассчитываем
+				if sim.friendly(owner, player_id):
+					mine_in[dst] = int(mine_in.get(dst, 0)) + fleet.count
+			elif sim.friendly(owner, player_id) or sim.friendly(owner, fleet.owner):
 				enemy_in[dst] = int(enemy_in.get(dst, 0)) + fleet.count
 
 	var own: Array[StarState] = []
 	var fronts: Array[StarState] = []
-	var targets: Dictionary = {}  # чужие звёзды рядом с моими: остальные недостижимы
+	var targets: Dictionary = {}  # нейтралы и противники рядом с моими и союзными: остальные недостижимы
+	var allied_fronts: Array[StarState] = []
 	var available: Dictionary = {}  # сколько кораблей звезда может отдать сверх резерва
 	var ships: Dictionary = {}  # корабли звезды с учётом уже отданных команд
 	var guarded: Dictionary = {}  # входы кластеров, которые держу целиком
@@ -98,14 +104,19 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 		for id: int in cluster.stars:
 			wanted[id] = 1.0 + CLUSTER_VALUE * share * share
 	for star: StarState in sim.stars:
-		if star.owner != player_id:
+		if not sim.friendly(star.owner, player_id):
 			continue
-		own.append(star)
 		var is_front := false
 		for next: int in sim.graph.neighbors(star.id):
-			if (by_id[next] as StarState).owner != player_id:
+			if not sim.friendly((by_id[next] as StarState).owner, player_id):
 				targets[next] = by_id[next]
 				is_front = true
+		if star.owner != player_id:
+			if is_front:
+				allied_fronts.append(star)
+				ships[star.id] = star.ships
+			continue
+		own.append(star)
 		if is_front:
 			fronts.append(star)
 		var threat := maxf(float(enemy_in.get(star.id, 0)) / Balance.shield_mult(star) - float(mine_in.get(star.id, 0)), 0.0)
@@ -158,7 +169,7 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 				continue
 			var value: float = Balance.PROD[target.size] / (target.ships * Balance.shield_mult(target) + 10.0)
 			var twin: StarState = by_id.get(target.pair)
-			if twin != null and (twin.owner == player_id or targets.has(twin.id)):
+			if twin != null and (sim.friendly(twin.owner, player_id) or targets.has(twin.id)):
 				value *= TELEPORT_VALUE
 			value *= float(wanted.get(id, 1.0))
 			var score: float = value / (length + 100.0) * float(noise[id])
@@ -227,7 +238,7 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 				var threatened := enemy_in.has(star.id)
 				for next: int in sim.graph.neighbors(star.id):
 					var other: StarState = by_id[next]
-					if other.owner != 0 and other.owner != player_id and other.ships > ships[star.id]:
+					if other.owner != 0 and not sim.friendly(other.owner, player_id) and other.ships > ships[star.id]:
 						threatened = true
 				if not threatened:
 					continue
@@ -251,6 +262,11 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 
 	# 4. Тыл шлёт излишек на ближний и самый слабый фронт; с пульсара перед импульсом уходят
 	# куда угодно к своим. Сами пульсары подкреплений не получают.
+	# Атакуемый фронт союзника — такой же адресат; без своего фронта помогают любому союзному.
+	var posts := fronts.duplicate()
+	for star: StarState in allied_fronts:
+		if fronts.is_empty() or enemy_in.has(star.id):
+			posts.append(star)
 	var helpers := 0
 	for source: StarState in own:
 		var fleeing := Balance.pulsar_time_to_pulse(source, sim.elapsed) < escape
@@ -264,7 +280,7 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 		var around: Dictionary = reached[source.id]
 		var best := -1
 		var best_score := 0.0
-		for place: StarState in (own if fleeing else fronts):
+		for place: StarState in (own if fleeing else posts):
 			if place == source or place.kind == StarState.Kind.PULSAR:
 				continue
 			if not around.has(place.id):

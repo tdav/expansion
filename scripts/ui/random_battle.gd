@@ -12,6 +12,10 @@ var difficulty_option: OptionButton = OptionButton.new()
 var size_option: OptionButton = OptionButton.new()
 var special_option: OptionButton = OptionButton.new()
 var fog_option: OptionButton = OptionButton.new()
+var team_option: OptionButton = OptionButton.new()
+var team_grid: GridContainer = GridContainer.new()
+var team_choices: Dictionary = {}  # id игрока -> команда; без записи — по умолчанию
+var start_button: Button
 var status_label: Label = Label.new()
 
 
@@ -72,6 +76,21 @@ func build() -> void:
 		fog_option.add_item(item)
 	fog_option.tooltip_text = "Авто — туман на картах больше %d звёзд" % Balance.FOG_MIN_STARS
 	field(grid, "Туман войны", fog_option)
+	for item: String in PlayerState.TEAM_MODE_TITLES:
+		team_option.add_item(item)
+	team_option.item_selected.connect(generate.unbind(1))
+	field(grid, "Команды", team_option)
+	# кнопка на игрока: нажатие переводит его в другую команду
+	team_grid.columns = 3
+	column.add_child(team_grid)
+	for id: int in range(1, Balance.MAX_PLAYERS + 1):
+		var switch := button(team_grid, "", func() -> void:
+			team_choices[id] = 3 - teams()[id - 1]
+			generate())
+		switch.custom_minimum_size = Vector2(0.0, 40.0)
+		switch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		switch.add_theme_color_override("font_color", Color(PlayerState.DEFAULT_COLORS[id - 1]))
+		switch.tooltip_text = "Сменить команду игрока %d" % id
 
 	button(column, "NEW — новая карта", func() -> void:
 		# value_changed сам перегенерирует карту
@@ -85,8 +104,19 @@ func build() -> void:
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(status_label)
 
-	button(footer, "Начать бой", start, true).grab_focus()
+	start_button = button(footer, "Начать бой", start, true)
+	start_button.grab_focus()
 	generate()
+
+
+## Команды игроков по порядку id; пусто — партия без команд.
+func teams() -> PackedInt32Array:
+	var result := PackedInt32Array()
+	var count := int(players_box.value)
+	if team_option.selected == 1:
+		for i: int in count:
+			result.append(int(team_choices.get(i + 1, PlayerState.default_team(i, count))))
+	return result
 
 
 func generate() -> void:
@@ -97,10 +127,21 @@ func generate() -> void:
 	params.difficulty = difficulty_option.selected as PlayerState.Difficulty
 	params.map_size = MapGen.SIZES[size_option.selected]
 	params.special_stars = special_option.selected
+	params.teams = teams()
 	preview.level = MapGen.generate(params)
 	var placed := preview.level.stars.size()
 	status_label.text = "" if placed == params.star_count \
 			else "На карту поместилось %d звёзд из %d." % [placed, params.star_count]
+	team_grid.visible = not params.teams.is_empty()
+	for i: int in team_grid.get_child_count():
+		var switch := team_grid.get_child(i) as Button
+		switch.visible = i < params.teams.size()
+		if switch.visible:
+			switch.text = "%s: К%d" % ["Вы" if i == 0 else "ИИ %d" % (i + 1), params.teams[i]]
+	start_button.disabled = not PlayerState.teams_valid(Array(params.teams))
+	if start_button.disabled:
+		status_label.text = "В каждой команде должен быть хотя бы один игрок."
+	start_button.tooltip_text = status_label.text if start_button.disabled else ""
 
 
 func start() -> void:

@@ -1,6 +1,8 @@
 class_name MapGen
 ## Генератор карт (дизайн §6): Poisson-disk -> Relative Neighborhood Graph + часть рёбер Delaunay
 ## -> кластеры на больших картах -> максимально удалённые старты -> выравнивание размеров звёзд -> гарнизоны нейтралов.
+## С командами (Params.teams) старты союзников соседствуют, команды разведены по сторонам, а честность
+## меряется между командами суммарно: меньшая команда получает звёзды богаче.
 ## Один и тот же Params даёт один и тот же уровень.
 
 enum Specials { NONE, FEW, MANY }
@@ -42,6 +44,7 @@ class Params:
 	var human_players: int = 1
 	var special_stars: int = Specials.NONE
 	var cluster_count: int = -1  # -1 — по числу звёзд (Balance.cluster_count)
+	var teams: PackedInt32Array = PackedInt32Array()  # команда игрока i+1; пусто — без команд
 
 
 ## Индекс наименьшего размера из SIZES, на который помещаются star_count звёзд.
@@ -79,19 +82,25 @@ static func generate(p: MapGen.Params) -> LevelData:
 
 
 ## Относительная разница «ценности» у стартов: (макс - мин) / макс, 0..1.
-## Ценность игрока — суммарное производство звёзд не дальше radius_steps рёбер от его звёзд,
-## особые звёзды берутся с весом KIND_WEIGHTS.
+## Ценность игрока (в командной партии — всей команды) — суммарное производство звёзд не дальше
+## radius_steps рёбер от его звёзд, особые звёзды берутся с весом KIND_WEIGHTS.
 ## С кластерами учитывается и разница путей от стартов до ближайшего входа: берётся худшее из двух.
 static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 	if level.players.size() < 2:
 		return 0.0
 	var graph := _graph_of(level.lanes)
+	var sides: Dictionary = {}  # команда или, без команд, сам игрок -> id её игроков
+	for player: PlayerState in level.players:
+		var key := player.team if player.team != 0 else -player.id
+		if not sides.has(key):
+			sides[key] = []
+		(sides[key] as Array).append(player.id)
 	var low := INF
 	var high := 0.0
-	for player: PlayerState in level.players:
+	for ids: Array in sides.values():
 		var owned: Array[int] = []
 		for star: StarState in level.stars:
-			if star.owner == player.id:
+			if ids.has(star.owner):
 				owned.append(star.id)
 		var near := _hops(graph, owned)
 		var value := 0.0
@@ -123,10 +132,10 @@ static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 				to_entry[i] = minf(to_entry[i], row[i])
 	var near_gap := INF
 	var far_gap := 0.0
-	for player: PlayerState in level.players:
+	for ids: Array in sides.values():
 		var own := INF
 		for i: int in level.stars.size():
-			if level.stars[i].owner == player.id:
+			if ids.has(level.stars[i].owner):
 				own = minf(own, to_entry[i])
 		near_gap = minf(near_gap, own)
 		far_gap = maxf(far_gap, own)
@@ -163,11 +172,16 @@ static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
 	var graph := _graph_of(level.lanes)
 	var rows: Dictionary = {}  # id звезды -> расстояния по путям от неё; считаются по требованию
 	var starts := _starts(level, points, graph, rows, mini(player_count, points.size()))
+	var teamed := p.teams.size() == player_count and starts.size() == player_count
+	if teamed:
+		starts = _team_starts(points, starts, p.teams)
 	for i: int in player_count:
 		var player := PlayerState.new()
 		player.id = i + 1
 		player.color = Color(PlayerState.DEFAULT_COLORS[i])
 		player.is_ai = i >= p.human_players
+		if teamed:
+			player.team = p.teams[i]
 		player.difficulty = p.difficulty
 		if player.is_ai and p.difficulty == PlayerState.Difficulty.HARD:
 			player.prod_bonus = 1.1
@@ -180,7 +194,13 @@ static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
 
 	var steps := _hops(graph, starts)
 	_place_specials(level, graph, steps, rows, starts, roundi(points.size() * SPECIAL_SHARE[p.special_stars]), rng)
-	_balance_sizes(level, graph, starts)
+	var groups: Dictionary = {}  # сторона -> её старты
+	for i: int in starts.size():
+		var key := p.teams[i] if teamed else -i - 1
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(starts[i])
+	_balance_sizes(level, graph, groups.values())
 
 	for star: StarState in level.stars:
 		if star.owner == 0:
@@ -357,6 +377,46 @@ static func _pick_starts(points: PackedVector2Array, graph: StarGraph, rows: Dic
 			best = chosen
 			best_gap = gap
 	return [best, best_gap]
+
+
+## Раздаёт найденные старты игрокам так, чтобы союзники стояли кучнее всего (тогда команды
+## оказываются по разные стороны): перебор всех разбиений, их не больше 2^MAX_PLAYERS.
+static func _team_starts(points: PackedVector2Array, starts: Array[int], teams: PackedInt32Array) -> Array[int]:
+	var count := starts.size()
+	var size := Array(teams).count(1)
+	var best_mask := 0
+	var best := INF
+	for mask: int in 1 << count:
+		var inside := 0
+		for i: int in count:
+			inside += (mask >> i) & 1
+		if inside != size:
+			continue
+		# разброс внутри команд: средняя пара каждой, чтобы большая команда не перевешивала
+		var spread := 0.0
+		for side: int in 2:
+			var total := 0.0
+			var pairs := 0
+			for i: int in count:
+				for j: int in range(i + 1, count):
+					if ((mask >> i) & 1) == side and ((mask >> j) & 1) == side:
+						total += points[starts[i]].distance_to(points[starts[j]])
+						pairs += 1
+			spread += total / maxi(pairs, 1)
+		if spread < best:
+			best = spread
+			best_mask = mask
+	var first: Array[int] = []
+	var second: Array[int] = []
+	for i: int in count:
+		if (best_mask >> i) & 1:
+			first.append(starts[i])
+		else:
+			second.append(starts[i])
+	var result: Array[int] = []
+	for team: int in teams:
+		result.append(first.pop_back() if team == 1 else second.pop_back())
+	return result
 
 
 ## Превращает count компактных групп точек в кластеры: внутри — плотные рёбра, наружу — 1–2 ребра,
@@ -574,11 +634,14 @@ static func _place_specials(level: LevelData, graph: StarGraph, steps: Dictionar
 		left -= 1
 
 
-## Подтягивает самый бедный старт к самому богатому, меняя размеры нейтралов, не общих для них.
-static func _balance_sizes(level: LevelData, graph: StarGraph, starts: Array[int]) -> void:
+## Подтягивает самую бедную сторону к самой богатой, меняя размеры нейтралов, не общих для них.
+## groups — старты каждой стороны (без команд — по одному).
+static func _balance_sizes(level: LevelData, graph: StarGraph, groups: Array) -> void:
 	var zones: Array[Dictionary] = []
-	for start: int in starts:
-		var hops := _hops(graph, [start])
+	for group: Array in groups:
+		var sources: Array[int] = []
+		sources.assign(group)
+		var hops := _hops(graph, sources)
 		var zone: Dictionary = {}
 		for id: int in hops:
 			if hops[id] <= 2:

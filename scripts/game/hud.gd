@@ -165,6 +165,8 @@ func tooltip_text_for(star: StarState) -> String:
 			bonus = player.prod_bonus
 	var lines: PackedStringArray = [star.name if not star.name.is_empty() \
 			else "Звезда %s" % StarState.SIZE_NAMES[star.size]]
+	if sim.are_allies(star.owner, game.local_player_id):
+		lines.append("Союзник: %s" % game.player_name(star.owner))
 	if game.fog != null and not game.fog.is_visible(star.id):
 		# сейчас звезду не видно: только рельеф карты
 		if star.kind != StarState.Kind.NORMAL:
@@ -177,7 +179,7 @@ func tooltip_text_for(star: StarState) -> String:
 			lines.append("Бьёт всех рядом: −%d%% кораблей" % roundi(Balance.PULSAR_LOSS * 100.0))
 		StarState.Kind.TELEPORT:
 			lines.append("Телепорт")
-			lines.append("Мгновенный проход к паре, если обе ваши")
+			lines.append("Мгновенный проход к паре, если обе ваши%s" % (" или союзные" if sim.has_teams() else ""))
 		StarState.Kind.TRAP:
 			lines.append("Ловушка")
 			var slow := str(snappedf(1.0 / Balance.TRAP_SPEED_MULT, 0.1)).trim_suffix(".0")
@@ -199,43 +201,64 @@ func tooltip_text_for(star: StarState) -> String:
 	return "\n".join(lines)
 
 
-## Доля кораблей каждого игрока (на звёздах и в полёте).
+## Корабли игрока на звёздах и в полёте.
+func ships_of(player_id: int) -> int:
+	var total := 0
+	for star: StarState in game.sim.stars:
+		if star.owner == player_id:
+			total += floori(star.ships)
+	for fleet: FleetState in game.sim.fleets:
+		if fleet.owner == player_id:
+			total += fleet.count
+	return total
+
+
+## Доля кораблей каждого игрока; в командной партии полоса делится на команды, внутри — игроки.
 func _draw_forces() -> void:
+	var sim := game.sim
+	var height := forces.size.y
+	var team := sim.team_of(game.local_player_id)
 	if game.fog != null:
-		# доля чужих выдала бы то, что скрыто туманом: только свой счёт
+		# доля противников выдала бы то, что скрыто туманом: только счёт своих и союзников
 		var mine := 0
-		for star: StarState in game.sim.stars:
-			if star.owner == game.local_player_id:
-				mine += floori(star.ships)
-		for fleet: FleetState in game.sim.fleets:
-			if fleet.owner == game.local_player_id:
-				mine += fleet.count
+		for player: PlayerState in sim.players:
+			if sim.friendly(player.id, game.local_player_id):
+				mine += ships_of(player.id)
 		forces.draw_rect(Rect2(Vector2.ZERO, forces.size), Color(0.2, 0.22, 0.3))
-		var text := "ваши корабли: %d · остальные: ?" % mine
-		var font := game.palette.font
-		forces.draw_string(font, Vector2(10.0, forces.size.y - 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 17,
-				game.palette.color_of(game.local_player_id).lightened(0.4))
+		var text := "ваши корабли: %d · остальные: ?" % mine if team == 0 \
+				else "ваша команда: %d · противники: ?" % mine
+		game.palette.draw_team_mark(forces, team, Vector2(height / 2.0, height / 2.0), height * 0.45)
+		forces.draw_string(game.palette.font, Vector2(10.0 if team == 0 else height + 8.0, height - 5.0), text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1.0, 17, game.palette.color_of(game.local_player_id).lightened(0.4))
 		return
+	var order: Array[PlayerState] = sim.players.duplicate()
+	order.sort_custom(func(a: PlayerState, b: PlayerState) -> bool:
+		return Vector2i(a.team, a.id) < Vector2i(b.team, b.id))
 	var totals: Dictionary = {}
-	var sum := 0.0
-	for player: PlayerState in game.sim.players:
-		var total := 0.0
-		for star: StarState in game.sim.stars:
-			if star.owner == player.id:
-				total += floorf(star.ships)
-		for fleet: FleetState in game.sim.fleets:
-			if fleet.owner == player.id:
-				total += fleet.count
-		totals[player.id] = total
-		sum += total
+	var sum := 0
+	for player: PlayerState in order:
+		totals[player.id] = ships_of(player.id)
+		sum += int(totals[player.id])
 	var x := 0.0
-	for id: int in totals:
+	var blocks: Dictionary = {}  # команда -> x начала её части полосы
+	for player: PlayerState in order:
+		var id := player.id
 		var width: float = forces.size.x * float(totals[id]) / maxf(sum, 1.0)
-		forces.draw_rect(Rect2(x, 0.0, width, forces.size.y), game.palette.color_of(id))
-		if game.palette.colorblind and width > forces.size.y:
-			forces.draw_circle(Vector2(x + width / 2.0, forces.size.y / 2.0), forces.size.y * 0.45, Color(0, 0, 0, 0.6))
-			game.palette.draw_mark(forces, id, Vector2(x + width / 2.0, forces.size.y / 2.0), forces.size.y * 0.28)
+		if not blocks.has(player.team):
+			blocks[player.team] = x
+		forces.draw_rect(Rect2(x, 0.0, width, height), game.palette.color_of(id))
+		if game.palette.colorblind and width > height:
+			forces.draw_circle(Vector2(x + width / 2.0, height / 2.0), height * 0.45, Color(0, 0, 0, 0.6))
+			game.palette.draw_mark(forces, id, Vector2(x + width / 2.0, height / 2.0), height * 0.28)
 		x += width
+	for block: int in blocks:
+		if block == 0 or not order.any(
+				func(p: PlayerState) -> bool: return p.team == block and int(totals[p.id]) > 0):
+			continue
+		var from: float = blocks[block]
+		if from > 0.0:
+			forces.draw_rect(Rect2(from - 3.0, -3.0, 6.0, height + 6.0), Color.WHITE)
+		game.palette.draw_team_mark(forces, block, Vector2(from + height * 0.5, height / 2.0), height * 0.5)
 
 
 func _label(parent: Node, text: String) -> Label:

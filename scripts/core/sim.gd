@@ -17,15 +17,22 @@ class_name Sim extends RefCounted
 ## Снимок: {"v":1,"t":elapsed,"stars":[StarState.to_dict()],"fleets":[FleetState.to_dict()],
 ##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()],
 ##          "clashes":[{"pos":[x,y],"owners":[a,b],"at":t}],"pulses":[{"star":id,"at":t}]}
-## — clashes, pulses и поля звёзд kind/pair/phase/switch_ready_at необязательны: в старом снимке их нет
+## — clashes, pulses, поле игрока team и поля звёзд kind/pair/phase/switch_ready_at необязательны:
+##   в старом снимке их нет
 ## — ключи moves строковые (JSON).
 ## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
 ## звёзды берутся из уровня (незнакомые пропускаются), негодный снимок отбрасывается (false).
 ## Граф, game_speed и paused в снимок не входят.
+##
+## Команды (PlayerState.team): союзники — разные игроки с одинаковым ненулевым team. Их флоты не
+## воюют, прилёт в союзную звезду — подкрепление её владельцу, транзит и варп идут и через союзные
+## звёзды. Бонус кластера и апгрейды — только на своих. Побеждает команда, когда у другой нет ни
+## звёзд, ни флотов; winner() и game_over отдают наименьший id игрока победившей команды.
 
 signal star_captured(star_id: int, old_owner: int, new_owner: int)
 signal fleet_launched(fleet_id: int)
-signal game_over(winner_id: int)  # -1 = нет победителя (все проиграли)
+## -1 = нет победителя (все проиграли); в командной партии — игрок победившей команды.
+signal game_over(winner_id: int)
 
 var stars: Array[StarState] = []
 var fleets: Array[FleetState] = []
@@ -192,7 +199,8 @@ func apply_command(cmd: Dictionary) -> bool:
 	return false
 
 
-## Самый быстрый путь через звёзды игрока (с учётом ловушек и варпа); пустой, если пути (или звезды) нет.
+## Самый быстрый путь через звёзды игрока и союзников (с учётом ловушек и варпа); пустой, если пути
+## (или звезды) нет.
 ## Рёбра, закрытые сейчас блокираторами, непроходимы, если не ignore_blockers.
 func path_for(player_id: int, src: int, dst: int, ignore_blockers: bool = false) -> PackedInt32Array:
 	var positions: Dictionary = {}
@@ -211,7 +219,7 @@ func path_for(player_id: int, src: int, dst: int, ignore_blockers: bool = false)
 		weight = func(a: int, b: int) -> float:
 			return (positions[a] as Vector2).distance_to(positions[b]) / Balance.lane_speed_mult(by_id[a], by_id[b])
 	return graph.shortest_path(src, dst, positions,
-		func(id: int) -> bool: return (by_id[id] as StarState).owner == player_id,
+		func(id: int) -> bool: return friendly((by_id[id] as StarState).owner, player_id),
 		Callable() if ignore_blockers else open, weight)
 
 
@@ -239,10 +247,10 @@ func travel_lengths(player_id: int, src: int, ignore_blockers: bool, edges: Dict
 				if ignore_blockers or (Balance.blocker_open(from, elapsed) and Balance.blocker_open(to, elapsed)):
 					ids.append(next)
 					costs.append(from.pos.distance_to(to.pos) / Balance.lane_speed_mult(from, to))
-					through.append(1 if to.owner == player_id else 0)
+					through.append(1 if friendly(to.owner, player_id) else 0)
 			var warp: int = graph.warps.get(current, -1)
-			# варп проходим, только если оба конца свои
-			if warp != -1 and from.owner == player_id and star_by_id(warp).owner == player_id:
+			# варп проходим, только если оба конца свои или союзные
+			if warp != -1 and friendly(from.owner, player_id) and friendly(star_by_id(warp).owner, player_id):
 				ids.append(warp)
 				costs.append(0.0)
 				through.append(1)
@@ -317,6 +325,37 @@ func moves_of(player_id: int) -> int:
 	return moves.get(player_id, 0)
 
 
+## 0 — без команды (и для нейтрала).
+func team_of(player_id: int) -> int:
+	for player: PlayerState in players:
+		if player.id == player_id:
+			return player.team
+	return 0
+
+
+## Разные игроки одной команды.
+func are_allies(a: int, b: int) -> bool:
+	if a == b:
+		return false
+	var team := team_of(a)
+	return team != 0 and team == team_of(b)
+
+
+## Свой или союзник. Без команд — то же, что a == b.
+func friendly(a: int, b: int) -> bool:
+	return a == b or are_allies(a, b)
+
+
+func has_teams() -> bool:
+	return players.any(func(p: PlayerState) -> bool: return p.team != 0)
+
+
+## Есть звёзды или флоты у игрока или у любого его союзника.
+func side_alive(player_id: int) -> bool:
+	return is_alive(player_id) or players.any(
+			func(p: PlayerState) -> bool: return are_allies(p.id, player_id) and is_alive(p.id))
+
+
 ## Есть звёзды или флоты.
 func is_alive(player_id: int) -> bool:
 	return stars.any(func(s: StarState) -> bool: return s.owner == player_id) \
@@ -324,7 +363,22 @@ func is_alive(player_id: int) -> bool:
 
 
 ## id победителя (единственный владелец звёзд); -1, пока партия идёт.
+## В командной партии учитываются и флоты, а id — наименьший среди игроков победившей команды.
 func winner() -> int:
+	if has_teams():
+		var owners: Array = stars.map(func(s: StarState) -> int: return s.owner)
+		owners.append_array(fleets.map(func(f: FleetState) -> int: return f.owner))
+		var side := -1
+		for owner: int in owners:
+			if owner == 0:
+				continue
+			if side != -1 and not friendly(side, owner):
+				return -1
+			side = owner
+		for player: PlayerState in players:
+			if side != -1 and friendly(player.id, side):
+				side = mini(side, player.id)
+		return side
 	var found := -1
 	for star: StarState in stars:
 		if star.owner == 0:
@@ -390,6 +444,8 @@ func apply_snapshot(s: Dictionary) -> bool:
 				return int(d["leg"]) >= 0 and int(d["leg"]) < (d["path"] as Array).size() - 1) \
 			and rows.call(s.get("players"), {"id": whole, "color": html, "ai": flag, "difficulty": text,
 				"aggression": number, "remote": flag, "prod_bonus": number}) \
+				and (s["players"] as Array).all(
+					func(d: Dictionary) -> bool: return whole.call(d.get("team", 0))) \
 			and rows.call(s.get("anomalies", []), {"pos": point, "lane": point, "spawn_at": number,
 				"duration": number, "amount": whole, "taken_by": whole}) \
 				and rows.call(s.get("clashes", []), {"pos": point, "owners": pair, "at": number}) \
@@ -514,27 +570,27 @@ func _move_fleets(dt: float) -> void:
 			continue
 		fleets.erase(fleet)
 		# партнёра захватили, пока флот входил в варп: атаковать через варп нельзя, флот остаётся
-		if graph.warps.get(from.id, -1) == next.id and next.owner != fleet.owner:
+		if graph.warps.get(from.id, -1) == next.id and not friendly(next.owner, fleet.owner):
 			next = from
 		var old_owner := next.owner
-		Battle.arrive(next, fleet.owner, fleet.count)
+		Battle.arrive(next, fleet.owner, fleet.count, are_allies(next.owner, fleet.owner))
 		if next.owner != old_owner:
 			star_captured.emit(next.id, old_owner, next.owner)
 
 
-## Долетел до звезды, за которой есть ещё ребро. Транзит только через свою звезду;
+## Долетел до звезды, за которой есть ещё ребро. Транзит только через свою или союзную звезду;
 ## чужая (в том числе захваченная в пути) — бой. Перед ребром, закрытым блокиратором, и перед
-## варпом в чужой телепорт флот дальше не идёт и вливается в гарнизон.
+## варпом в чужой телепорт флот дальше не идёт и вливается в гарнизон (у союзника — в его).
 func _can_transit(fleet: FleetState) -> bool:
 	if fleet.leg + 2 >= fleet.path.size():
 		return false
 	var from := star_by_id(fleet.path[fleet.leg])
 	var next := star_by_id(fleet.path[fleet.leg + 1])
-	if next.owner != fleet.owner or fleet.progress < _leg_length(from, next):
+	if not friendly(next.owner, fleet.owner) or fleet.progress < _leg_length(from, next):
 		return false
 	var after := star_by_id(fleet.path[fleet.leg + 2])
 	if graph.warps.get(next.id, -1) == after.id:
-		return after.owner == fleet.owner
+		return friendly(after.owner, fleet.owner)
 	return lane_open(next.id, after.id)
 
 
@@ -589,7 +645,7 @@ func _pulse(star: StarState) -> void:
 	recent_pulses.append({"star": star.id, "at": elapsed})
 
 
-## Встречные флоты разных игроков на одном ребре бьются 1:1; щиты в пути не действуют.
+## Встречные флоты противников на одном ребре бьются 1:1; щиты в пути не действуют.
 func _clash() -> void:
 	var by_lane: Dictionary = {}  # Vector2i(a < b) -> Array флотов на ребре
 	for fleet: FleetState in fleets:
@@ -613,7 +669,7 @@ func _clash() -> void:
 				var two: FleetState = list[j]
 				var excess := one.progress + two.progress - length
 				# разное начало на общем ребре — встречный курс
-				if excess >= 0.0 and one.owner != two.owner and one.path[one.leg] != two.path[two.leg]:
+				if excess >= 0.0 and not friendly(one.owner, two.owner) and one.path[one.leg] != two.path[two.leg]:
 					meetings.append({"one": one, "two": two, "excess": excess})
 	# чем больше перехлёст, тем раньше встретились; id — чтобы порядок равных был одинаковым
 	meetings.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:

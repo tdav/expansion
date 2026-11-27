@@ -22,6 +22,7 @@ const SEND_PCTS := [0.25, 0.5, 0.75, 1.0]
 const FIXED_DT := 1.0 / 60.0
 const MAX_STEPS_PER_CALL := 30
 const MAX_PLAYERS := 6  # на сервере — своя GameHub.MaxMembers
+const MAX_TEAMS := 2
 const MAX_STARS := 200  # звёзд на карте
 # Кластеры: на картах больше CLUSTER_MIN_STARS их floor(звёзд / CLUSTER_PER_STARS) - 1
 const CLUSTER_MIN_STARS := 100

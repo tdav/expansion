@@ -6,8 +6,10 @@ extends Node
 ##   хост → комната (Broadcast):
 ##     {"k":"lobby","map":<JSON уровня>,"slots":["строка слота",…]}  — комната до старта
 ##     {"k":"lobby","busy":true}  — кто-то вошёл посреди партии
-##     {"k":"start","level":<JSON уровня>,"members":{<id соединения>: <id игрока>},"fog":0..2}
+##     {"k":"start","level":<JSON уровня>,"members":{<id соединения>: <id игрока>},"fog":0..2,
+##      ["names":{"<id игрока>": имя}]}
 ##       fog — Visibility.Mode, один на всех; туман только на клиентах: снимок всем идёт полным
+##       команды партии — поле team игроков внутри level
 ##     {"k":"snap","s":<Sim.to_snapshot()>,"speed":x,"paused":bool[,"end":<id победителя | -1>]}
 ##     {"k":"end","w":<id победителя | -1>}  — дубль итога: проходит, даже если снимок не влез в лимит
 ##   клиент → хост (SendToHost):
@@ -160,11 +162,15 @@ func broadcast(data: Dictionary) -> void:
 ## Хост начинает партию: настраивает игроков уровня по слотам из assign_slots и рассылает старт.
 func start_match(level: LevelData, slots: Array[Dictionary], fog: Visibility.Mode = Visibility.Mode.AUTO) -> void:
 	var members: Dictionary = {}
+	var names: Dictionary = {}
 	for slot: Dictionary in slots:
 		for player: PlayerState in level.players:
 			if player.id != int(slot["p"]):
 				continue
 			var member := str(slot["member"])
+			player.team = int(slot.get("team", player.team))
+			if slot.has("name"):
+				names[str(player.id)] = str(slot["name"])
 			player.is_ai = member.is_empty()
 			player.is_remote = not member.is_empty() and member != player_id
 			if player.is_ai:
@@ -173,10 +179,10 @@ func start_match(level: LevelData, slots: Array[Dictionary], fog: Visibility.Mod
 					if player.is_ai and player.difficulty == PlayerState.Difficulty.HARD else 1.0
 			if not member.is_empty():
 				members[member] = player.id
-	var data := {"k": "start", "level": LevelIO.to_json(level), "members": members, "fog": int(fog)}
+	var data := {"k": "start", "level": LevelIO.to_json(level), "members": members, "fog": int(fog), "names": names}
 	broadcast(data)
 	# хост без своего слота (так его использует тест) смотрит за первым игроком
-	_launch(level, {"net_role": "host", "members": members, "fog": fog_of(data),
+	_launch(level, {"net_role": "host", "members": members, "fog": fog_of(data), "names": names,
 			"local_player_id": int(members.get(player_id, level.players[0].id))})
 
 
@@ -243,8 +249,10 @@ func _on_host_payload(data: Dictionary) -> void:
 			var parsed := LevelIO.parse(data["level"] as String)
 			var members: Dictionary = data["members"]
 			if parsed["ok"] and members.has(player_id):
+				var names: Variant = data.get("names")
 				_launch(parsed["level"] as LevelData,
-						{"net_role": "client", "local_player_id": int(members[player_id]), "fog": fog_of(data)})
+						{"net_role": "client", "local_player_id": int(members[player_id]), "fog": fog_of(data),
+						"names": names if names is Dictionary else {}})
 		"snap":
 			if in_match:
 				last_snapshot = data

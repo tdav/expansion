@@ -1,7 +1,7 @@
 class_name LevelIO
 ## Чтение и запись уровня в JSON:
 ## {"id","name","size":[w,h],"seed",
-##  "players":[{"id":1..6,"ai",["difficulty","aggression","color","remote","prod_bonus"]}],
+##  "players":[{"id":1..6,"ai",["difficulty","aggression","color","remote","prod_bonus","team":0..2]}],
 ##  "stars":[{"id","pos":[x,y],"size":"S|M|L|XL","owner","ships",
 ##            ["upgrade":"none|shield|prod","upgrade_level":0..3,"waypoint_target","name",
 ##             "kind":"normal|pulsar|teleport|trap|blocker","pair":id,"phase":с]}],
@@ -52,6 +52,9 @@ static func parse(text: String) -> Dictionary:
 			for key: String in ["aggression", "prod_bonus"]:
 				if not is_number(p.get(key, 0)):
 					errors.append("игрок %d: поле %s должно быть числом" % [pid, key])
+			var team: Variant = p.get("team", 0)
+			if not is_int(team) or team < 0 or team > Balance.MAX_TEAMS:
+				errors.append("игрок %d: team должно быть целым от 0 до %d" % [pid, Balance.MAX_TEAMS])
 			var difficulty: Variant = p.get("difficulty", "normal")
 			if not difficulty is String or not PlayerState.DIFFICULTY_NAMES.has(difficulty):
 				errors.append("игрок %d: неизвестная сложность '%s'" % [pid, str(difficulty)])

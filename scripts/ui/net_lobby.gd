@@ -10,6 +10,7 @@ const MAX_SEED := 999999
 var discovery := LanDiscovery.new()
 var servers: Dictionary = {}  # "адрес:порт" -> {"name", "seen"}
 var choices: Dictionary = {}  # id игрока -> -1 (человек) или сложность ИИ
+var team_choices: Dictionary = {}  # id игрока -> команда; без записи — по умолчанию
 var level_file: LevelData = null
 var level: LevelData = null  # карта комнаты
 var slots: Array[Dictionary] = []
@@ -33,6 +34,8 @@ var seed_box := SpinBox.new()
 var size_option := OptionButton.new()
 var special_option := OptionButton.new()
 var fog_option := OptionButton.new()
+var team_option := OptionButton.new()
+var team_label := Label.new()
 var file_button: Button
 var file_dialog := FileDialog.new()
 var slot_list := VBoxContainer.new()
@@ -135,15 +138,24 @@ func update_map() -> void:
 		params.player_count = int(players_box.value)
 		params.map_size = MapGen.SIZES[size_option.selected]
 		params.special_stars = special_option.selected
+		if team_option.selected == 1:
+			for i: int in params.player_count:
+				params.teams.append(team_of(i + 1, i, params.player_count))
 		level = MapGen.generate(params)
 	update_slots()
+
+
+## Команда игрока по выбору хоста; 0, когда команды выключены.
+func team_of(player_id: int, index: int, count: int) -> int:
+	if team_option.selected != 1:
+		return 0
+	return int(team_choices.get(player_id, PlayerState.default_team(index, count)))
 
 
 ## Пересчитывает слоты, рисует их и рассылает комнате.
 func update_slots() -> void:
 	if not NetSession.is_host():
 		return
-	preview.level = level
 	var members: Array = NetSession.room["members"]
 	var lines: Array[String] = []
 	var ready := false
@@ -157,18 +169,30 @@ func update_slots() -> void:
 		var result := NetSession.assign_slots(ids, choices, host + guests)
 		slots = result["slots"]
 		ready = result["ready"]
-		for slot: Dictionary in slots:
+		for i: int in slots.size():
+			var slot := slots[i]
+			slot["team"] = team_of(int(slot["p"]), i, slots.size())
+			# карте из файла команды выбирают здесь же; у генератора они уже совпадают
+			level.players[i].team = int(slot["team"])
 			var who := "ждём игрока…"
 			if int(slot["difficulty"]) >= 0:
 				who = "ИИ, " + DIFFICULTY_TITLES[int(slot["difficulty"])]
 			for member: Dictionary in members:
 				if member["id"] == slot["member"]:
+					slot["name"] = str(member["name"])
 					who = str(member["name"]) + (" (хост)" if member["id"] == NetSession.player_id else "")
-			lines.append("Игрок %d: %s" % [int(slot["p"]), who])
+			var side := " · команда %d" % int(slot["team"]) if int(slot["team"]) != 0 else ""
+			lines.append("Игрок %d: %s%s" % [int(slot["p"]), who, side])
+	preview.level = level
 	_show_slots(lines, true)
-	start_button.disabled = not ready
+	var teams_ok := PlayerState.teams_valid(slots.map(func(s: Dictionary) -> int: return s["team"]))
+	start_button.disabled = not ready or not teams_ok
+	start_button.tooltip_text = ""
 	if level == null:
 		_set_status("Выберите файл уровня.")
+	elif not teams_ok:
+		start_button.tooltip_text = "В каждой команде должен быть хотя бы один игрок."
+		_set_status(start_button.tooltip_text)
 	elif not ready:
 		var open := slots.any(func(s: Dictionary) -> bool: return int(s["difficulty"]) < 0 and (s["member"] as String).is_empty())
 		_set_status("Ждём игроков — или отдайте свободный слот ИИ." if open \
@@ -220,7 +244,7 @@ func _build_room() -> void:
 	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_view.add_child(preview)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 520.0
+	panel.custom_minimum_size.x = 640.0
 	room_view.add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -231,8 +255,8 @@ func _build_room() -> void:
 	scroll.add_child(column)
 	column.add_child(room_title)
 
-	map_grid.columns = 2
-	map_grid.add_theme_constant_override("h_separation", 16)
+	map_grid.columns = 4  # по две настройки в строке: иначе шесть слотов не помещаются по высоте
+	map_grid.add_theme_constant_override("h_separation", 12)
 	map_grid.add_theme_constant_override("v_separation", 10)
 	column.add_child(map_grid)
 	source_option.add_item("Генератор")
@@ -265,9 +289,18 @@ func _build_room() -> void:
 	field(map_grid, "Особые звёзды", special_option)
 	# вне map_grid: туман выбирают и для уровня из файла
 	var fog_grid := _grid(column)
+	fog_grid.columns = 4
 	for item: String in Visibility.TITLES:
 		fog_option.add_item(item)
-	field(fog_grid, "Туман войны", fog_option)
+	field(fog_grid, "Туман", fog_option)
+	team_label.text = "Команды"
+	fog_grid.add_child(team_label)
+	for item: String in PlayerState.TEAM_MODE_TITLES:
+		team_option.add_item(item)
+	team_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	team_option.item_selected.connect(update_map.unbind(1))
+	fog_grid.add_child(team_option)
+
 	file_button = button(column, "Выбрать файл…", func() -> void: file_dialog.popup_centered(Vector2i(900, 600)))
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -277,6 +310,11 @@ func _build_room() -> void:
 		var result := LevelIO.load_file(path)
 		if result["ok"] and (result["level"] as LevelData).players.size() >= 2:
 			level_file = result["level"]
+			# уровень с командами приносит их с собой
+			if level_file.players.any(func(p: PlayerState) -> bool: return p.team != 0):
+				team_option.select(1)
+				for player: PlayerState in level_file.players:
+					team_choices[player.id] = maxi(player.team, 1)
 			update_map()
 		else:
 			var errors: PackedStringArray = result["errors"]
@@ -322,6 +360,8 @@ func _on_room_changed() -> void:
 	var host := NetSession.is_host()
 	room_title.text = "Комната «%s»" % NetSession.room["name"]
 	map_grid.visible = host
+	team_label.visible = host
+	team_option.visible = host
 	file_button.visible = false
 	if host:
 		if level == null:
@@ -358,6 +398,19 @@ func _show_slots(lines: Array[String], editable: bool) -> void:
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.add_theme_color_override("font_color", level.players[i].color if editable else UiTheme.TEXT)
 		row.add_child(label)
+		if editable and int(slots[i]["team"]) != 0:
+			# в строке хоста команду видно по списку, подпись « · команда N» не нужна
+			label.text = lines[i].get_slice(" · команда ", 0)
+			var seat := int(slots[i]["p"])
+			var team_pick := OptionButton.new()
+			for team: int in range(1, Balance.MAX_TEAMS + 1):
+				team_pick.add_item("К%d" % team)
+			team_pick.select(int(slots[i]["team"]) - 1)
+			team_pick.item_selected.connect(func(index: int) -> void:
+				team_choices[seat] = index + 1
+				# старты зависят от команд — карта строится заново, уже после выхода из обработчика
+				update_map.call_deferred())
+			row.add_child(team_pick)
 		# первый слот — всегда хост
 		if editable and i > 0:
 			var player := int(slots[i]["p"])
