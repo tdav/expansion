@@ -4,7 +4,7 @@ extends SceneTree
 ## При --count C пишет file_001.json … file_00C.json с seed N, N+1, …
 ## Относительный путь считается от папки проекта.
 
-const USAGE := "использование: -- --out file.json [--seed N] [--stars K] [--players 2..6] [--count C] [--special none|few|many]"
+const USAGE := "использование: -- --out file.json [--seed N] [--stars K (до 200)] [--players 2..6] [--count C] [--special none|few|many]"
 const SPECIAL_NAMES: Array[String] = ["none", "few", "many"]  # по порядку MapGen.Specials
 
 
@@ -26,7 +26,7 @@ func _initialize() -> void:
 	var batch: bool = options["--count"] != ""
 	var count := int(options["--count"] as String) if batch else 1
 	var special := SPECIAL_NAMES.find(options["--special"] as String)
-	if special == -1 or out.is_empty() or players < 2 or players > Balance.MAX_PLAYERS or stars < players or count < 1:
+	if special == -1 or out.is_empty() or players < 2 or players > Balance.MAX_PLAYERS or stars < players or stars > Balance.MAX_STARS or count < 1:
 		_fail(USAGE)
 		return
 	var directory := out.get_base_dir()
@@ -38,7 +38,7 @@ func _initialize() -> void:
 		p.seed = int(options["--seed"] as String) + i
 		p.star_count = stars
 		p.player_count = players
-		p.map_size = MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[players]]
+		p.map_size = MapGen.SIZES[maxi(Balance.DEFAULT_MAP_SIZE[players], MapGen.size_for(stars))]
 		p.special_stars = special
 		var level := MapGen.generate(p)
 		var path := out

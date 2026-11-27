@@ -58,7 +58,7 @@ func _ready() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	panel.add_child(grid)
 	seed_box = _spin(grid, "Seed", 0, 999999999, 1)
-	stars_box = _spin(grid, "Звёзд", 4, 60, 20)
+	stars_box = _spin(grid, "Звёзд", 4, Balance.MAX_STARS, 20)
 	players_box = _spin(grid, "Игроков", 2, Balance.MAX_PLAYERS, 2)
 	humans_box = _spin(grid, "Из них людей", 0, Balance.MAX_PLAYERS, 1)
 	width_box = _spin(grid, "Ширина карты", 800, 7680, 1920)
@@ -66,6 +66,10 @@ func _ready() -> void:
 	players_box.value_changed.connect(func(value: float) -> void:
 		var map_size := MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[int(value)]]
 		stars_box.value = Balance.DEFAULT_STARS[int(value)]
+		width_box.value = map_size.x
+		height_box.value = map_size.y)
+	stars_box.value_changed.connect(func(value: float) -> void:
+		var map_size := MapGen.SIZES[maxi(Balance.DEFAULT_MAP_SIZE[int(players_box.value)], MapGen.size_for(int(value)))]
 		width_box.value = map_size.x
 		height_box.value = map_size.y)
 	density_slider.max_value = 1.0

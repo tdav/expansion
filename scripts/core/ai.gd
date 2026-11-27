@@ -16,6 +16,9 @@ const LEADER_MULT := 1.5
 const MIN_REINFORCE := 5  # меньше не гоняем: мелкие флоты только засоряют карту
 const JITTER := 0.1  # разброс оценки целей, чтобы одинаковые боты играли по-разному
 const TELEPORT_VALUE := 1.5  # телепорт, второй конец которого свой или рядом
+## Столько самых полных звёзд за тик ищут цель (и столько же тыловых шлют подкрепление).
+# ponytail: на картах в сотни звёзд остальные ждут следующих тиков; иначе тик занимает сотни мс
+const MAX_SOURCES := 24
 
 var player_id: int
 var difficulty: PlayerState.Difficulty
@@ -100,8 +103,15 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 	for id: int in targets:
 		noise[id] = 1.0 + rng.randf() * JITTER
 
+	# пути считаются одним обходом на источник; владельцы звёзд внутри тика не меняются
+	var active := own.slice(0, MAX_SOURCES)
+	var reached: Dictionary = {}  # id источника -> длины путей с учётом блокираторов
+	var edges: Dictionary = {}
+	var ignored: Dictionary = {}  # то же без блокираторов: нужно только тем, кому закрыт путь
+	var ignored_edges: Dictionary = {}
+
 	# 1. Атака одной звездой: лучшая по ценности цель, на которую хватает кораблей
-	for source: StarState in own:
+	for source: StarState in active:
 		var best: StarState = null
 		var best_score := 0.0
 		var best_closed := false
@@ -112,13 +122,16 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			var need := _need(target, 0.0, bonuses, mine_in, enemy_in)
 			if need > available[source.id]:
 				continue
-			var path := sim.path_for(player_id, source.id, id)
-			var closed := path.is_empty()
+			if not reached.has(source.id):
+				reached[source.id] = sim.travel_lengths(player_id, source.id, false, edges)
+			var length: float = (reached[source.id] as Dictionary).get(id, INF)
+			var closed := length == INF
 			if closed:
-				path = sim.path_for(player_id, source.id, id, true)
-			if path.is_empty():
+				if not ignored.has(source.id):
+					ignored[source.id] = sim.travel_lengths(player_id, source.id, true, ignored_edges)
+				length = (ignored[source.id] as Dictionary).get(id, INF)
+			if length == INF:
 				continue
-			var length := sim.path_time(path) * Balance.FLEET_SPEED
 			need = _need(target, length, bonuses, mine_in, enemy_in)
 			if need < 1 or need > available[source.id]:
 				continue
@@ -152,14 +165,16 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 		var reach: Array[int] = []  # по убыванию запаса
 		var full: Array[int] = []
 		var lengths: Dictionary = {}
-		for source: StarState in own:
+		for source: StarState in active:
 			if available[source.id] < 1:
 				continue
-			var path := sim.path_for(player_id, source.id, id)
-			if path.is_empty():
+			if not reached.has(source.id):
+				reached[source.id] = sim.travel_lengths(player_id, source.id, false, edges)
+			var length: float = (reached[source.id] as Dictionary).get(id, INF)
+			if length == INF:
 				continue
 			reach.append(source.id)
-			lengths[source.id] = sim.path_time(path) * Balance.FLEET_SPEED
+			lengths[source.id] = length
 			if source.ships >= Balance.cap(source):
 				full.append(source.id)
 		var squads: Array[Array] = [full]
@@ -203,19 +218,25 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 
 	# 4. Тыл шлёт излишек на ближний и самый слабый фронт; с пульсара перед импульсом уходят
 	# куда угодно к своим. Сами пульсары подкреплений не получают.
+	var helpers := 0
 	for source: StarState in own:
 		var fleeing := Balance.pulsar_time_to_pulse(source, sim.elapsed) < escape
 		if (fronts.has(source) and not fleeing) or available[source.id] < MIN_REINFORCE:
 			continue
+		helpers += 1
+		if helpers > MAX_SOURCES and not fleeing:
+			continue
+		if not reached.has(source.id):
+			reached[source.id] = sim.travel_lengths(player_id, source.id, false, edges)
+		var around: Dictionary = reached[source.id]
 		var best := -1
 		var best_score := 0.0
 		for place: StarState in (own if fleeing else fronts):
 			if place == source or place.kind == StarState.Kind.PULSAR:
 				continue
-			var path := sim.path_for(player_id, source.id, place.id)
-			if path.is_empty():
+			if not around.has(place.id):
 				continue
-			var score := 1.0 / ((sim.path_time(path) * Balance.FLEET_SPEED + 100.0)
+			var score := 1.0 / ((float(around[place.id]) + 100.0)
 					* (float(ships[place.id]) + float(mine_in.get(place.id, 0)) + 10.0))
 			if score > best_score:
 				best = place.id

@@ -64,6 +64,8 @@ static func parse(text: String) -> Dictionary:
 	var stars: Variant = data.get("stars")
 	if not stars is Array or (stars as Array).is_empty():
 		errors.append("в уровне нет звёзд (stars)")
+	elif (stars as Array).size() > Balance.MAX_STARS:
+		errors.append("звёзд больше %d" % Balance.MAX_STARS)
 	else:
 		for s: Variant in stars:
 			if not s is Dictionary or not is_int(s.get("id")) or s["id"] < 0:

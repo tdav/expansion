@@ -5,8 +5,8 @@ class_name MapGen
 
 enum Specials { NONE, FEW, MANY }
 
-const SIZE_TITLES: Array[String] = ["Малая", "Средняя", "Большая"]
-const SIZES: Array[Vector2i] = [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const SIZE_TITLES: Array[String] = ["Малая", "Средняя", "Большая", "Огромная"]
+const SIZES: Array[Vector2i] = [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(4096, 2304)]
 const SPECIAL_TITLES: Array[String] = ["Нет", "Мало", "Много"]
 const SPECIAL_SHARE: Array[float] = [0.0, 0.1, 0.2]  # доля особых звёзд по Specials
 const SPECIAL_MIN_STEPS := 2  # особая звезда не ближе стольких рёбер от любого старта
@@ -14,6 +14,8 @@ const SPECIAL_MIN_STEPS := 2  # особая звезда не ближе сто
 const KIND_WEIGHTS: Array[float] = [1.0, 0.5, 1.5, 0.75, 0.75]
 const MIN_DISTANCE := 140.0
 const MARGIN := 90          # отступ звёзд от края карты, px
+const AREA_PER_STAR := 36000.0  # px² поля на звезду, при котором Poisson-disk ставит все
+const START_TRIES := 32     # из скольких крайних звёзд пробуем начинать расстановку стартов
 const EDGE_CLEARANCE := 50.0  # добавочное ребро не проходит ближе этого к посторонней звезде
 const FAIRNESS_TARGET := 0.1
 const MAX_ATTEMPTS := 50
@@ -35,6 +37,15 @@ class Params:
 	var difficulty: PlayerState.Difficulty = PlayerState.Difficulty.NORMAL
 	var human_players: int = 1
 	var special_stars: int = Specials.NONE
+
+
+## Индекс наименьшего размера из SIZES, на который помещаются star_count звёзд.
+static func size_for(star_count: int) -> int:
+	for i: int in SIZES.size():
+		var field := SIZES[i] - Vector2i.ONE * MARGIN * 2
+		if field.x * field.y >= star_count * AREA_PER_STAR:
+			return i
+	return SIZES.size() - 1
 
 
 ## Звёзд может оказаться меньше star_count, если они не помещаются на карте.
@@ -91,7 +102,7 @@ static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
 	level.seed = p.seed
 	level.size = p.map_size
 
-	var points := _scatter(maxi(p.star_count, player_count), p.map_size, rng)
+	var points := _scatter(clampi(p.star_count, player_count, Balance.MAX_STARS), p.map_size, rng)
 	level.lanes = _lanes(points, p.lane_density, rng)
 	for i: int in points.size():
 		var star := StarState.new()
@@ -100,8 +111,9 @@ static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
 		star.size = rng.rand_weighted(PackedFloat32Array(SIZE_WEIGHTS)) as StarState.Size
 		level.stars.append(star)
 
-	var dist := _distances(points, level.lanes)
-	var starts := _pick_starts(dist, mini(player_count, points.size()))
+	var graph := _graph_of(level.lanes)
+	var rows: Dictionary = {}  # id звезды -> расстояния по путям от неё; считаются по требованию
+	var starts := _pick_starts(points, graph, rows, p.map_size, mini(player_count, points.size()))
 	for i: int in player_count:
 		var player := PlayerState.new()
 		player.id = i + 1
@@ -117,9 +129,8 @@ static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
 			start.size = START_SIZE
 			start.ships = START_SHIPS
 
-	var graph := _graph_of(level.lanes)
 	var steps := _hops(graph, starts)
-	_place_specials(level, graph, steps, dist, starts, roundi(points.size() * SPECIAL_SHARE[p.special_stars]), rng)
+	_place_specials(level, graph, steps, rows, starts, roundi(points.size() * SPECIAL_SHARE[p.special_stars]), rng)
 	_balance_sizes(level, graph, starts)
 
 	for star: StarState in level.stars:
@@ -148,88 +159,111 @@ static func _scatter(count: int, map_size: Vector2i, rng: RandomNumberGenerator)
 
 
 ## Остов — Relative Neighborhood Graph (связен всегда), сверху доля рёбер Delaunay по density.
+## RNG — подграф триангуляции Delaunay, поэтому перебираются только её рёбра.
 static func _lanes(points: PackedVector2Array, density: float, rng: RandomNumberGenerator) -> Array[Vector2i]:
-	var lanes: Array[Vector2i] = []
 	var n := points.size()
-	# ponytail: O(n^3), при сотнях звёзд строить RNG из рёбер Delaunay
-	for a: int in n:
-		for b: int in range(a + 1, n):
-			var length := points[a].distance_squared_to(points[b])
-			var blocked := false
-			for c: int in n:
-				if c != a and c != b and maxf(points[a].distance_squared_to(points[c]), points[b].distance_squared_to(points[c])) < length:
-					blocked = true
-					break
-			if not blocked:
-				lanes.append(Vector2i(a, b))
-
 	var triangles := Geometry2D.triangulate_delaunay(points)
-	var seen: Dictionary = {}
+	var seen: Dictionary = {}  # рёбра Delaunay в порядке обхода треугольников
 	for i: int in range(0, triangles.size(), 3):
 		for k: int in 3:
 			var u := triangles[i + k]
 			var v := triangles[i + (k + 1) % 3]
-			var lane := Vector2i(mini(u, v), maxi(u, v))
-			if seen.has(lane) or lanes.has(lane):
-				continue
-			seen[lane] = true
-			var clear := true
-			for c: int in n:
-				if c != u and c != v and points[c].distance_to(Geometry2D.get_closest_point_to_segment(points[c], points[u], points[v])) < EDGE_CLEARANCE:
-					clear = false
-					break
-			if clear and rng.randf() < density:
-				lanes.append(lane)
+			seen[Vector2i(mini(u, v), maxi(u, v))] = true
+	if seen.is_empty():  # две звезды или все на одной прямой: триангуляции нет
+		for a: int in n:
+			for b: int in range(a + 1, n):
+				seen[Vector2i(a, b)] = true
+
+	var lanes: Array[Vector2i] = []
+	var extra: Array[Vector2i] = []
+	for lane: Vector2i in seen:
+		var from := points[lane.x]
+		var to := points[lane.y]
+		var length := from.distance_squared_to(to)
+		var blocked := false
+		for c: int in n:
+			if c != lane.x and c != lane.y and maxf(from.distance_squared_to(points[c]), to.distance_squared_to(points[c])) < length:
+				blocked = true
+				break
+		if blocked:
+			extra.append(lane)
+		else:
+			lanes.append(lane)
+
+	for lane: Vector2i in extra:
+		var clear := true
+		for c: int in n:
+			if c != lane.x and c != lane.y and points[c].distance_to(
+					Geometry2D.get_closest_point_to_segment(points[c], points[lane.x], points[lane.y])) < EDGE_CLEARANCE:
+				clear = false
+				break
+		if clear and rng.randf() < density:
+			lanes.append(lane)
 	lanes.sort()
 	return lanes
 
 
-## Расстояния по путям (px) между всеми парами звёзд.
-static func _distances(points: PackedVector2Array, lanes: Array[Vector2i]) -> Array[PackedFloat64Array]:
-	var n := points.size()
-	var dist: Array[PackedFloat64Array] = []
-	for a: int in n:
-		var row := PackedFloat64Array()
-		row.resize(n)
-		row.fill(INF)
-		row[a] = 0.0
-		dist.append(row)
-	for lane: Vector2i in lanes:
-		var length := points[lane.x].distance_to(points[lane.y])
-		dist[lane.x][lane.y] = length
-		dist[lane.y][lane.x] = length
-	# ponytail: Флойд-Уоршелл O(n^3), хватает до ~100 звёзд
-	for k: int in n:
-		for a: int in n:
-			for b: int in n:
-				if dist[a][k] + dist[k][b] < dist[a][b]:
-					dist[a][b] = dist[a][k] + dist[k][b]
-	return dist
+## Расстояния по путям (px) от source до всех звёзд; готовые строки берутся из rows.
+## Очередь с повторной релаксацией: на разреженном графе это единицы проходов на звезду.
+static func _distances_from(source: int, points: PackedVector2Array, graph: StarGraph, rows: Dictionary) -> PackedFloat64Array:
+	if rows.has(source):
+		return rows[source]
+	var row := PackedFloat64Array()
+	row.resize(points.size())
+	row.fill(INF)
+	row[source] = 0.0
+	var queue: Array[int] = [source]
+	var queued: Dictionary = {source: true}
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		queued.erase(current)
+		for next: int in graph.neighbors(current):
+			var length := row[current] + points[current].distance_to(points[next])
+			if length < row[next]:
+				row[next] = length
+				if not queued.has(next):
+					queued[next] = true
+					queue.append(next)
+	rows[source] = row
+	return row
 
 
 ## Набор из count звёзд с наибольшим минимальным расстоянием по путям между любыми двумя.
-static func _pick_starts(dist: Array[PackedFloat64Array], count: int) -> Array[int]:
-	var n := dist.size()
+## Первой пробуется каждая из START_TRIES самых дальних от центра карты: старты тяготеют к краям.
+static func _pick_starts(points: PackedVector2Array, graph: StarGraph, rows: Dictionary, map_size: Vector2i,
+		count: int) -> Array[int]:
+	var n := points.size()
+	var center := Vector2(map_size) / 2.0
+	var firsts: Array = range(n)
+	if n > START_TRIES:
+		firsts.sort_custom(func(a: int, b: int) -> bool:
+			return points[a].distance_squared_to(center) > points[b].distance_squared_to(center))
+		firsts = firsts.slice(0, START_TRIES)
+		firsts.sort()
 	var best: Array[int] = []
 	var best_gap := -1.0
-	for first: int in n:
+	for first: int in firsts:
 		var chosen: Array[int] = [first]
 		var gap := INF
+		# расстояние каждой звезды до ближайшего из уже выбранных стартов
+		var nearest := _distances_from(first, points, graph, rows).duplicate()
 		while chosen.size() < count:
 			var next := -1
 			var next_gap := -1.0
 			for candidate: int in n:
-				if chosen.has(candidate):
-					continue
-				var nearest := INF
-				for start: int in chosen:
-					nearest = minf(nearest, dist[candidate][start])
-				if nearest > next_gap:
+				if nearest[candidate] > next_gap and not chosen.has(candidate):
 					next = candidate
-					next_gap = nearest
+					next_gap = nearest[candidate]
 			chosen.append(next)
 			gap = minf(gap, next_gap)
-		if gap > best_gap:
+			if gap <= best_gap:
+				break  # этот набор уже не лучше найденного
+			var row := _distances_from(next, points, graph, rows)
+			for i: int in n:
+				nearest[i] = minf(nearest[i], row[i])
+		if chosen.size() == count and gap > best_gap:
 			best = chosen
 			best_gap = gap
 	return best
@@ -237,7 +271,7 @@ static func _pick_starts(dist: Array[PackedFloat64Array], count: int) -> Array[i
 
 ## Делает до count нейтралов особыми. Телепорты — одной парой: концы тяготеют к разным стартам
 ## самой удалённой по пути пары и не соединены обычным ребром. При count == 0 rng не тратится.
-static func _place_specials(level: LevelData, graph: StarGraph, steps: Dictionary, dist: Array[PackedFloat64Array],
+static func _place_specials(level: LevelData, graph: StarGraph, steps: Dictionary, rows: Dictionary,
 		starts: Array[int], count: int, rng: RandomNumberGenerator) -> void:
 	if count <= 0:
 		return
@@ -246,13 +280,19 @@ static func _place_specials(level: LevelData, graph: StarGraph, steps: Dictionar
 		if int(steps.get(star.id, 0)) >= SPECIAL_MIN_STEPS:
 			free.insert(rng.randi_range(0, free.size()), star.id)  # перемешивание своим rng
 
+	var points := PackedVector2Array(level.stars.map(func(s: StarState) -> Vector2: return s.pos))
 	var first := starts[0]
 	var second := starts[0]
+	var widest := 0.0
 	for a: int in starts:
+		var row := _distances_from(a, points, graph, rows)
 		for b: int in starts:
-			if dist[a][b] > dist[first][second]:
+			if row[b] > widest:
+				widest = row[b]
 				first = a
 				second = b
+	var from_first := _distances_from(first, points, graph, rows)
+	var from_second := _distances_from(second, points, graph, rows)
 
 	var kinds: Array[StarState.Kind] = [StarState.Kind.PULSAR, StarState.Kind.TRAP, StarState.Kind.BLOCKER, StarState.Kind.TELEPORT]
 	var left := count
@@ -264,10 +304,10 @@ static func _place_specials(level: LevelData, graph: StarGraph, steps: Dictionar
 			kinds.erase(kind)  # пара одна на карту; не нашлась — берём другие типы
 			var ends: Array[int] = []
 			for a: int in free:
-				if dist[a][first] >= dist[a][second]:
+				if from_first[a] >= from_second[a]:
 					continue
 				for b: int in free:
-					if dist[b][second] < dist[b][first] and not graph.has_lane(a, b):
+					if from_second[b] < from_first[b] and not graph.has_lane(a, b):
 						ends = [a, b]
 						break
 				if not ends.is_empty():

@@ -21,6 +21,7 @@ const SEND_PCTS := [0.25, 0.5, 0.75, 1.0]
 const FIXED_DT := 1.0 / 60.0
 const MAX_STEPS_PER_CALL := 30
 const MAX_PLAYERS := 6  # на сервере — своя GameHub.MaxMembers
+const MAX_STARS := 200  # звёзд на карте
 # Значения генератора по умолчанию по числу игроков: звёзд и размер карты (индекс MapGen.SIZES)
 const DEFAULT_STARS := {2: 20, 3: 20, 4: 24, 5: 32, 6: 40}
 const DEFAULT_MAP_SIZE := {2: 1, 3: 1, 4: 1, 5: 2, 6: 2}

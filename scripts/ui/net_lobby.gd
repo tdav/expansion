@@ -241,8 +241,11 @@ func _build_room() -> void:
 	players_box.value_changed.connect(func(value: float) -> void:
 		stars_box.set_value_no_signal(Balance.DEFAULT_STARS[int(value)])
 		size_option.select(Balance.DEFAULT_MAP_SIZE[int(value)]))
+	# звёздам, которым тесно на выбранной карте, подбирается карта побольше
+	stars_box.value_changed.connect(func(value: float) -> void:
+		size_option.select(maxi(Balance.DEFAULT_MAP_SIZE[int(players_box.value)], MapGen.size_for(int(value)))))
 	# [поле, подпись, минимум, максимум, значение]
-	for spec: Array in [[stars_box, "Звёзд", 8, 40, 20], [players_box, "Игроков", 2, Balance.MAX_PLAYERS, 2],
+	for spec: Array in [[stars_box, "Звёзд", 8, Balance.MAX_STARS, 20], [players_box, "Игроков", 2, Balance.MAX_PLAYERS, 2],
 			[seed_box, "Seed", 0, MAX_SEED, randi() % (MAX_SEED + 1)]]:
 		var box: SpinBox = spec[0]
 		box.min_value = spec[2]

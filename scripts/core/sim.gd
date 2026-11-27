@@ -190,6 +190,54 @@ func path_for(player_id: int, src: int, dst: int, ignore_blockers: bool = false)
 		Callable() if ignore_blockers else open, weight)
 
 
+## Длины самых быстрых путей игрока от src до всех достижимых звёзд: id -> эффективные px
+## (то же, что path_time(path_for(...)) * FLEET_SPEED, но одним обходом на источник — для ИИ).
+## edges — кеш рёбер на время, пока не меняются владельцы звёзд и игровое время; сначала пустой,
+## для другого игрока или другого ignore_blockers нужен свой.
+func travel_lengths(player_id: int, src: int, ignore_blockers: bool, edges: Dictionary) -> Dictionary:
+	var lengths: Dictionary = {src: 0.0}
+	var queue: Array[int] = [src]
+	var queued: Dictionary = {src: true}
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		queued.erase(current)
+		var links: Array = edges.get(current, [])
+		if links.is_empty():
+			var from := star_by_id(current)
+			var ids := PackedInt32Array()
+			var costs := PackedFloat64Array()
+			var through := PackedByteArray()  # 1 — через соседа можно лететь дальше
+			for next: int in graph.neighbors(current):
+				var to := star_by_id(next)
+				if ignore_blockers or (Balance.blocker_open(from, elapsed) and Balance.blocker_open(to, elapsed)):
+					ids.append(next)
+					costs.append(from.pos.distance_to(to.pos) / Balance.lane_speed_mult(from, to))
+					through.append(1 if to.owner == player_id else 0)
+			var warp: int = graph.warps.get(current, -1)
+			# варп проходим, только если оба конца свои
+			if warp != -1 and from.owner == player_id and star_by_id(warp).owner == player_id:
+				ids.append(warp)
+				costs.append(0.0)
+				through.append(1)
+			links = [ids, costs, through]
+			edges[current] = links
+		var base: float = lengths[current]
+		var targets: PackedInt32Array = links[0]
+		var weights: PackedFloat64Array = links[1]
+		var passable: PackedByteArray = links[2]
+		for i: int in targets.size():
+			var next := targets[i]
+			var length := base + weights[i]
+			if length < float(lengths.get(next, INF)):
+				lengths[next] = length
+				if passable[i] == 1 and not queued.has(next):
+					queued[next] = true
+					queue.append(next)
+	return lengths
+
+
 ## Игровое время полёта по пути: с учётом ловушек; варп мгновенный.
 func path_time(path: PackedInt32Array) -> float:
 	var time := 0.0
@@ -212,6 +260,9 @@ func lane_open(a: int, b: int) -> bool:
 
 ## null, если звезды нет.
 func star_by_id(id: int) -> StarState:
+	# обычно id совпадает с номером в списке (так нумерует генератор): без обхода всех звёзд
+	if id >= 0 and id < stars.size() and stars[id].id == id:
+		return stars[id]
 	for star: StarState in stars:
 		if star.id == id:
 			return star

@@ -237,8 +237,10 @@ func finish(winner_id: int) -> void:
 
 
 func refresh_views() -> void:
+	var simple := sim.stars.size() > StarView.LOD_STARS and camera.zoom.x < StarView.LOD_ZOOM
 	for star: StarState in sim.stars:
 		var view: StarView = star_views[star.id]
+		view.simple = simple
 		var wanted: StringName = SettingsService.skin if star.owner == local_player_id else &"default"
 		if view.skin != wanted:
 			view.skin = wanted

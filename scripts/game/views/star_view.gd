@@ -9,6 +9,14 @@ const FLASH_TIME := 0.3
 const FLASH_MIX := 0.75  # сквозь вспышку виден переход к цвету нового владельца
 const BLINK_TIME := 0.6  # три мигания числа при отказе
 const HOVER_TIME := 0.12
+## Упрощённый вид: на карте больше LOD_STARS звёзд при зуме меньше LOD_ZOOM детали всё равно
+## не разглядеть, а полный вид сотен звёзд не укладывается в кадр.
+const LOD_STARS := 100
+const LOD_ZOOM := 0.6
+const LOD_SIZE := 128  # px текстуры упрощённой звезды
+const LOD_EDGE := 0.82  # доля половины текстуры, где проходит обод; дальше — мягкий ореол
+
+static var lod_texture: ImageTexture
 
 var star: StarState
 var palette: Palette
@@ -29,6 +37,8 @@ var old_color: Color = Color.WHITE
 var shift_left: float = 0.0  # остаток перехода цвета после смены владельца
 var glow: MeshInstance2D = MeshInstance2D.new()
 var glow_material: ShaderMaterial = ShaderMaterial.new()
+var simple: bool = false  # упрощённый вид, задаёт Game по зуму
+var shown: Array = []  # то, что уже нарисовано: без изменений перерисовывать нечего
 
 
 func _init() -> void:
@@ -40,6 +50,10 @@ func _init() -> void:
 	set_process(false)
 
 
+func _enter_tree() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
 func bind(star_state: StarState, view_palette: Palette) -> void:
 	star = star_state
 	palette = view_palette
@@ -49,6 +63,12 @@ func bind(star_state: StarState, view_palette: Palette) -> void:
 func refresh() -> void:
 	if star == null:
 		return
+	var state: Array = [star.pos, star.size, star.owner, floori(star.ships), star.upgrade, star.upgrade_level,
+			star.kind, skin, selected, hovered, flash_left, shift_left, simple]
+	if state == shown:
+		return
+	shown = state
+	glow.visible = not simple
 	position = star.pos
 	var radius := RADII[star.size]
 	(glow.mesh as QuadMesh).size = Vector2.ONE * radius * GLOW_SCALE * 2.0
@@ -121,9 +141,14 @@ func _draw() -> void:
 	var radius := RADII[star.size]
 	var color := body_color()
 	var style := Skins.params(skin)
+	if simple:
+		# один общий квад на все звёзды: рендер объединяет их в считаные вызовы отрисовки
+		var half := radius * 1.15 / LOD_EDGE
+		draw_texture_rect(_lod(), Rect2(-half, -half, half * 2.0, half * 2.0), false, color.lightened(0.15))
+		style = {}
 
 	# Внешний контур и внутренняя фигура. Только сплошные линии.
-	for layer: int in 2:
+	for layer: int in (0 if simple else 2):
 		var sides: int = style["sides" if layer == 0 else "inner_sides"]
 		var spike: float = style["spike"] if layer == 0 else 1.0
 		var size: float = radius if layer == 0 else radius * float(style["inner"])
@@ -141,7 +166,7 @@ func _draw() -> void:
 			draw_polyline(points, color.lightened(0.25), 2.5, true)
 		else:
 			draw_polyline(points, Color(color, 0.45), 1.5, true)
-	if style["dot"]:
+	if style.get("dot", false):
 		draw_circle(Vector2(0.0, -radius * 0.45), radius * 0.09, color.lightened(0.6), true, -1.0, true)
 
 	# Щит: сплошные шестиугольные рамки по уровню.
@@ -194,12 +219,31 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, radius * (1.0 + spread * 1.2), Color(flash_color, 1.0 - spread), false, 3.0, true)
 
 	var text := str(floori(star.ships))
-	var font_size := int(radius * 0.62)
+	var font_size := int(radius * (0.95 if simple else 0.62))
 	var text_size := palette.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 	var baseline := Vector2(-text_size.x / 2.0, font_size * 0.36)
-	draw_string_outline(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, 6, BODY_COLOR)
+	if not simple:
+		draw_string_outline(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, 6, BODY_COLOR)
 	var red := blink_left > 0.0 and int((BLINK_TIME - blink_left) / (BLINK_TIME / 6.0)) % 2 == 0
 	draw_string(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
 			Game.LOSS_COLOR if red else Color.WHITE)
 	if palette.colorblind:
 		palette.draw_mark(self, star.owner, Vector2(0.0, radius * 0.52), radius * 0.15)
+
+
+## Белый обод, тёмная середина и ореол; цвет владельца даёт modulate.
+static func _lod() -> ImageTexture:
+	if lod_texture == null:
+		var image := Image.create_empty(LOD_SIZE, LOD_SIZE, false, Image.FORMAT_RGBA8)
+		for y: int in LOD_SIZE:
+			for x: int in LOD_SIZE:
+				var far := Vector2(x + 0.5, y + 0.5).distance_to(Vector2.ONE * LOD_SIZE / 2.0) / (LOD_SIZE / 2.0)
+				var pixel := Color(0.22, 0.22, 0.24, 0.96)
+				if far > LOD_EDGE:
+					pixel = Color(1.0, 1.0, 1.0, 0.35 * clampf((1.0 - far) / (1.0 - LOD_EDGE), 0.0, 1.0))
+				elif far > LOD_EDGE - 0.16:
+					pixel = Color.WHITE
+				image.set_pixel(x, y, pixel)
+		image.generate_mipmaps()
+		lod_texture = ImageTexture.create_from_image(image)
+	return lod_texture
