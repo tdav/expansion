@@ -5,6 +5,8 @@ class_name MapGen
 
 enum Specials { NONE, FEW, MANY }
 
+const SIZE_TITLES: Array[String] = ["Малая", "Средняя", "Большая"]
+const SIZES: Array[Vector2i] = [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 const SPECIAL_TITLES: Array[String] = ["Нет", "Мало", "Много"]
 const SPECIAL_SHARE: Array[float] = [0.0, 0.1, 0.2]  # доля особых звёзд по Specials
 const SPECIAL_MIN_STEPS := 2  # особая звезда не ближе стольких рёбер от любого старта
@@ -82,7 +84,7 @@ static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 
 
 static func _attempt(p: MapGen.Params, rng: RandomNumberGenerator) -> LevelData:
-	var player_count := clampi(p.player_count, 2, 4)
+	var player_count := clampi(p.player_count, 2, Balance.MAX_PLAYERS)
 	var level := LevelData.new()
 	level.id = "random_%d" % p.seed
 	level.name = "Случайная карта %d" % p.seed

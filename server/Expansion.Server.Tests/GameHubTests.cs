@@ -41,7 +41,7 @@ public sealed class GameHubTests : IAsyncLifetime
         RoomInfo room = await host.Hub.InvokeAsync<RoomInfo>("CreateRoom", "Туманность");
 
         Client guest = await this.ConnectAsync(null);
-        LobbyInfo lobby = await guest.Hub.InvokeAsync<LobbyInfo>("JoinLobby", "Гость", 1);
+        LobbyInfo lobby = await guest.Hub.InvokeAsync<LobbyInfo>("JoinLobby", "Гость", GameHub.ProtocolVersion);
 
         Assert.NotEmpty(lobby.PlayerId);
         RoomInfo listed = Assert.Single(lobby.Rooms);
@@ -55,7 +55,7 @@ public sealed class GameHubTests : IAsyncLifetime
         Client client = await this.ConnectAsync(null);
 
         HubException error = await Assert.ThrowsAsync<HubException>(
-            () => client.Hub.InvokeAsync<LobbyInfo>("JoinLobby", "Старый", 2));
+            () => client.Hub.InvokeAsync<LobbyInfo>("JoinLobby", "Старый", GameHub.ProtocolVersion - 1));
 
         Assert.Contains("Версия", error.Message);
         // без успешного JoinLobby комнату создать нельзя
@@ -127,11 +127,29 @@ public sealed class GameHubTests : IAsyncLifetime
 
         await first.HostLeft.Reader.ReadAsync().AsTask().WaitAsync(Wait);
         await second.HostLeft.Reader.ReadAsync().AsTask().WaitAsync(Wait);
-        LobbyInfo lobby = await first.Hub.InvokeAsync<LobbyInfo>("JoinLobby", "Первый", 1);
+        LobbyInfo lobby = await first.Hub.InvokeAsync<LobbyInfo>("JoinLobby", "Первый", GameHub.ProtocolVersion);
         Assert.Empty(lobby.Rooms);
         // бывший участник свободен и может создать свою комнату
         RoomInfo own = await first.Hub.InvokeAsync<RoomInfo>("CreateRoom", "Новая");
         Assert.Equal(first.PlayerId, own.HostId);
+    }
+
+    [Fact]
+    public async Task JoinRoom_SixMembers_SeventhRejected()
+    {
+        Client host = await this.ConnectAsync("Хост");
+        RoomInfo room = await host.Hub.InvokeAsync<RoomInfo>("CreateRoom", "Комната");
+        for (int i = 2; i <= 6; i++)
+        {
+            Client guest = await this.ConnectAsync($"Гость {i}");
+            room = await guest.Hub.InvokeAsync<RoomInfo>("JoinRoom", room.Id);
+        }
+
+        Assert.Equal(6, room.Members.Length);
+        Client extra = await this.ConnectAsync("Лишний");
+        HubException error = await Assert.ThrowsAsync<HubException>(
+            () => extra.Hub.InvokeAsync<RoomInfo>("JoinRoom", room.Id));
+        Assert.Contains("нет свободных мест", error.Message);
     }
 
     /// <summary>Подключает клиента; если задано имя — сразу входит в лобби.</summary>
@@ -155,7 +173,7 @@ public sealed class GameHubTests : IAsyncLifetime
 
         if (name is not null)
         {
-            client.PlayerId = (await hub.InvokeAsync<LobbyInfo>("JoinLobby", name, 1)).PlayerId;
+            client.PlayerId = (await hub.InvokeAsync<LobbyInfo>("JoinLobby", name, GameHub.ProtocolVersion)).PlayerId;
         }
 
         return client;

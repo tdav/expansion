@@ -111,7 +111,7 @@ func test_handshake_and_join_lobby() -> void:
 	if not _server_ready(main_port):
 		return
 	var probe: Probe = await _connected_probe(main_port)
-	var joined: Dictionary = await _call(probe, "JoinLobby", ["Игрок", 1])
+	var joined: Dictionary = await _call(probe, "JoinLobby", ["Игрок", NetSession.PROTOCOL_VERSION])
 	assert_eq(joined["error"], "")
 	var lobby: Dictionary = joined["result"]
 	assert_true(str(lobby.get("playerId", "")).length() > 0)
@@ -127,8 +127,8 @@ func test_two_clients_host_relay() -> void:
 		return
 	var host: Probe = await _connected_probe(main_port)
 	var guest: Probe = await _connected_probe(main_port)
-	await _call(host, "JoinLobby", ["Хост", 1])
-	var joined: Dictionary = await _call(guest, "JoinLobby", ["Гость", 1])
+	await _call(host, "JoinLobby", ["Хост", NetSession.PROTOCOL_VERSION])
+	var joined: Dictionary = await _call(guest, "JoinLobby", ["Гость", NetSession.PROTOCOL_VERSION])
 	var guest_id: String = joined["result"]["playerId"]
 	var created: Dictionary = await _call(host, "CreateRoom", ["Бой"])
 	var room_id: String = created["result"]["id"]
@@ -161,7 +161,7 @@ func test_ping_keeps_connection_30s() -> void:
 	# сервер рвёт молчащее соединение через 30 с
 	await wait_seconds(35)
 	assert_eq(probe.reasons, [] as Array[String])
-	var joined: Dictionary = await _call(probe, "JoinLobby", ["Терпеливый", 1])
+	var joined: Dictionary = await _call(probe, "JoinLobby", ["Терпеливый", NetSession.PROTOCOL_VERSION])
 	assert_eq(joined["error"], "")
 	probe.client.close()
 
@@ -175,7 +175,7 @@ func test_server_death_is_reported() -> void:
 	OS.kill(pid)
 	await wait_until(func() -> bool: return not probe.reasons.is_empty(), WAIT_S)
 	assert_eq(probe.reasons.size(), 1)
-	assert_eq(probe.client.invoke("JoinLobby", ["Поздно", 1]), -1)
+	assert_eq(probe.client.invoke("JoinLobby", ["Поздно", NetSession.PROTOCOL_VERSION]), -1)
 
 
 func test_unreachable_address_reports_disconnect() -> void:
@@ -218,7 +218,7 @@ func test_ManualConnect_WithoutBeacon() -> void:
 	await wait_seconds(2.5)
 	assert_does_not_have(ports, port, "с --no-beacon маячка быть не должно")
 	var probe: Probe = await _connected_probe(port)
-	var joined: Dictionary = await _call(probe, "JoinLobby", ["Вручную", 1])
+	var joined: Dictionary = await _call(probe, "JoinLobby", ["Вручную", NetSession.PROTOCOL_VERSION])
 	assert_eq(joined["error"], "")
 	probe.client.close()
 	discovery.stop()
@@ -234,13 +234,13 @@ func test_discovery_ignores_garbage() -> void:
 	sender.set_dest_address("127.0.0.1", 47811)
 	for text: String in [
 		"не json", "[1,2]", "{}",
-		'{"name":5,"port":5080,"version":1}',
-		'{"name":"x","port":"5080","version":1}',
-		'{"name":"x","port":70000,"version":1}',
+		'{"name":5,"port":5080,"version":2}',
+		'{"name":"x","port":"5080","version":2}',
+		'{"name":"x","port":70000,"version":2}',
 		'{"name":"без версии","port":5080}',
-		'{"name":"новая версия","port":5080,"version":2}',
-		'{"name":"строка","port":5080,"version":"1"}',
-		'{"name":"годный","port":5080,"version":1}',
+		'{"name":"новая версия","port":5080,"version":3}',
+		'{"name":"строка","port":5080,"version":"2"}',
+		'{"name":"годный","port":5080,"version":2}',
 	]:
 		sender.put_packet(text.to_utf8_buffer())
 	await wait_until(func() -> bool: return not found.is_empty(), 3.0)

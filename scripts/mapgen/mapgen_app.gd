@@ -59,10 +59,15 @@ func _ready() -> void:
 	panel.add_child(grid)
 	seed_box = _spin(grid, "Seed", 0, 999999999, 1)
 	stars_box = _spin(grid, "Звёзд", 4, 60, 20)
-	players_box = _spin(grid, "Игроков", 2, 4, 2)
-	humans_box = _spin(grid, "Из них людей", 0, 4, 1)
+	players_box = _spin(grid, "Игроков", 2, Balance.MAX_PLAYERS, 2)
+	humans_box = _spin(grid, "Из них людей", 0, Balance.MAX_PLAYERS, 1)
 	width_box = _spin(grid, "Ширина карты", 800, 7680, 1920)
 	height_box = _spin(grid, "Высота карты", 600, 4320, 1080)
+	players_box.value_changed.connect(func(value: float) -> void:
+		var map_size := MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[int(value)]]
+		stars_box.value = Balance.DEFAULT_STARS[int(value)]
+		width_box.value = map_size.x
+		height_box.value = map_size.y)
 	density_slider.max_value = 1.0
 	density_slider.step = 0.05
 	density_slider.value = 0.5
@@ -141,7 +146,7 @@ func open_level(path: String) -> void:
 	preview.level = result["level"]
 	seed_box.value = preview.level.seed
 	stars_box.value = preview.level.stars.size()
-	players_box.value = preview.level.players.size()
+	players_box.set_value_no_signal(preview.level.players.size())
 	width_box.value = preview.level.size.x
 	height_box.value = preview.level.size.y
 	refresh_info()

@@ -1,6 +1,7 @@
 extends GutTest
 
 const SEEDS := 100
+const MIN_START_PATH := 700.0  # px: около 8 с полёта
 
 
 func _params(map_seed: int, star_count: int = 20, player_count: int = 2) -> MapGen.Params:
@@ -48,6 +49,39 @@ func test_fairness_within_10pct_100_seeds() -> void:
 		for map_seed: int in SEEDS:
 			var level := MapGen.generate(_params(map_seed, 20, player_count))
 			assert_lte(MapGen.fairness(level), 0.1, "seed %d, игроков %d" % [map_seed, player_count])
+
+
+func test_fairness_5_and_6_players_100_seeds() -> void:
+	for player_count: int in [5, 6]:
+		for special: MapGen.Specials in [MapGen.Specials.NONE, MapGen.Specials.FEW, MapGen.Specials.MANY]:
+			for map_seed: int in SEEDS:
+				var level := MapGen.generate(_big_params(map_seed, player_count, special))
+				var message := "seed %d, игроков %d, режим %d" % [map_seed, player_count, special]
+				assert_lte(MapGen.fairness(level), 0.1, message)
+				assert_eq(level.stars.size(), Balance.DEFAULT_STARS[player_count], message)
+				assert_eq(_specials(level).size(), roundi(level.stars.size() * MapGen.SPECIAL_SHARE[special]), message)
+
+
+## Разнос измеряется длиной пути: соседними по ребру старты быть могут, но тогда ребро длинное.
+func test_starts_of_5_and_6_players_are_apart() -> void:
+	for player_count: int in [5, 6]:
+		for map_seed: int in SEEDS:
+			var level := MapGen.generate(_big_params(map_seed, player_count))
+			var starts := level.stars.filter(func(s: StarState) -> bool: return s.owner != 0)
+			assert_eq(starts.size(), player_count, "seed %d" % map_seed)
+			for first: StarState in starts:
+				for second: StarState in starts:
+					if first.id < second.id:
+						assert_gte(_path_length(level, first.id, second.id), MIN_START_PATH,
+								"seed %d: старты %d и %d рядом" % [map_seed, first.id, second.id])
+
+
+## Параметры так, как их задаёт интерфейс: звёзды и размер по умолчанию для числа игроков.
+func _big_params(map_seed: int, player_count: int, special: MapGen.Specials = MapGen.Specials.NONE) -> MapGen.Params:
+	var p := _params(map_seed, Balance.DEFAULT_STARS[player_count], player_count)
+	p.map_size = MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[player_count]]
+	p.special_stars = special
+	return p
 
 
 func test_fairness_detects_imbalance() -> void:
@@ -98,8 +132,8 @@ func test_lane_density_adds_lanes() -> void:
 func test_extreme_params_do_not_break() -> void:
 	var tiny := _params(1, 1, 9)
 	var level := MapGen.generate(tiny)
-	assert_eq(level.players.size(), 4)
-	assert_gte(level.stars.size(), 4)
+	assert_eq(level.players.size(), Balance.MAX_PLAYERS)
+	assert_gte(level.stars.size(), Balance.MAX_PLAYERS)
 	var crowded := _params(1, 100, 2)
 	crowded.map_size = Vector2i(800, 600)
 	var full := MapGen.generate(crowded)
@@ -271,7 +305,7 @@ func test_special_kinds_and_phases() -> void:
 
 func test_teleports_in_mutual_pairs() -> void:
 	var pairs := 0
-	for player_count: int in [2, 3, 4]:
+	for player_count: int in [2, 3, 4, 5, 6]:
 		for map_seed: int in 40:
 			var level := MapGen.generate(_special_params(map_seed, MapGen.Specials.MANY, 30, player_count))
 			assert_true(LevelIO.parse(LevelIO.to_json(level))["ok"], "seed %d" % map_seed)

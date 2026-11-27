@@ -27,7 +27,8 @@ func color_of(owner: int) -> Color:
 	return colors.get(owner, NEUTRAL)
 
 
-## Метка владельца: 1 — круг, 2 — треугольник, 3 — квадрат, 4 — крест. У нейтрала метки нет.
+## Метка владельца: 1 — круг, 2 — треугольник, 3 — квадрат, 4 — крест, 5 — черта, 6 — две стойки.
+## У нейтрала метки нет.
 func draw_mark(canvas: CanvasItem, owner: int, center: Vector2, radius: float) -> void:
 	var color := color_of(owner).lightened(0.35)
 	match owner:
@@ -44,3 +45,11 @@ func draw_mark(canvas: CanvasItem, owner: int, center: Vector2, radius: float) -
 			for angle: float in [PI / 4.0, -PI / 4.0]:
 				var arm := Vector2.from_angle(angle) * radius
 				canvas.draw_line(center - arm, center + arm, color, radius * 0.55, true)
+		5:
+			var half := Vector2(radius * 1.15, 0.0)
+			canvas.draw_line(center - half, center + half, color, radius * 0.6, true)
+		6:
+			var half := Vector2(0.0, radius)
+			for shift: float in [-0.55, 0.55]:
+				var middle := center + Vector2(radius * shift, 0.0)
+				canvas.draw_line(middle - half, middle + half, color, radius * 0.5, true)

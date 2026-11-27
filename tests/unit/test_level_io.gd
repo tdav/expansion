@@ -83,6 +83,22 @@ func test_rejects_duplicate_star_id() -> void:
 	assert_string_contains(_errors_of(data), "повтор")
 
 
+func test_six_players_get_distinct_colors() -> void:
+	var data := {"players": range(1, Balance.MAX_PLAYERS + 1).map(func(id: int) -> Dictionary: return {"id": id}),
+			"stars": [{"id": 0, "pos": [10, 10], "size": "S"}]}
+	var result := LevelIO.parse(JSON.stringify(data))
+	assert_true(result["ok"], str(result["errors"]))
+	assert_eq(PlayerState.DEFAULT_COLORS.size(), Balance.MAX_PLAYERS)
+	var colors: Dictionary = {}
+	for player: PlayerState in (result["level"] as LevelData).players:
+		colors[player.color] = true
+		assert_eq(player.color, Color(PlayerState.DEFAULT_COLORS[player.id - 1]))
+	for color: Color in [Palette.NEUTRAL] + Palette.KIND_COLORS:
+		colors[color] = true
+	# 6 игроков + нейтраль + 4 особых типа (KIND_COLORS[0] — тот же нейтральный)
+	assert_eq(colors.size(), Balance.MAX_PLAYERS + Palette.KIND_COLORS.size())
+
+
 func test_rejects_no_players() -> void:
 	var data := _minimal()
 	data["players"] = []
@@ -109,7 +125,7 @@ func test_rejects_broken_json_and_wrong_types() -> void:
 	# Неверные типы не должны ронять разбор
 	var broken: Array[Array] = [
 		["players", 5], ["players", [7]], ["players", [{"id": "1"}]], ["players", [{"id": 1, "difficulty": 2}]],
-		["players", [{"id": 5}]], ["players", [{"id": 1}, {"id": 1}]],
+		["players", [{"id": Balance.MAX_PLAYERS + 1}]], ["players", [{"id": 1}, {"id": 1}]],
 		["stars", "нет"], ["stars", []], ["stars", [null]], ["stars", [{"id": 0}]],
 		["stars", [{"id": 0.5, "pos": [0, 0], "size": "S"}]],
 		["stars", [{"id": 0, "pos": [0], "size": "S"}]],

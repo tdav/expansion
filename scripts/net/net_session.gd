@@ -22,7 +22,7 @@ signal member_left(member_id: String)
 signal client_payload(sender_id: String, data: Dictionary)  # только у хоста
 signal snapshot_received(data: Dictionary)  # только у клиента: "snap" или "end"
 
-const PROTOCOL_VERSION := 1
+const PROTOCOL_VERSION := 2  # 2: до 6 игроков в партии
 const DEFAULT_PORT := 5080
 ## Команда клиента крошечная; всё крупнее — мусор или попытка подвесить хост.
 const MAX_CLIENT_PAYLOAD := 4096

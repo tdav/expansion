@@ -4,12 +4,12 @@ extends SceneTree
 ## При --count C пишет file_001.json … file_00C.json с seed N, N+1, …
 ## Относительный путь считается от папки проекта.
 
-const USAGE := "использование: -- --out file.json [--seed N] [--stars K] [--players 2..4] [--count C] [--special none|few|many]"
+const USAGE := "использование: -- --out file.json [--seed N] [--stars K] [--players 2..6] [--count C] [--special none|few|many]"
 const SPECIAL_NAMES: Array[String] = ["none", "few", "many"]  # по порядку MapGen.Specials
 
 
 func _initialize() -> void:
-	var options: Dictionary = {"--seed": "1", "--stars": "20", "--players": "2", "--count": "", "--out": "", "--special": "none"}
+	var options: Dictionary = {"--seed": "1", "--stars": "", "--players": "2", "--count": "", "--out": "", "--special": "none"}
 	var args := OS.get_cmdline_user_args()
 	for i: int in range(0, args.size(), 2):
 		var key := args[i]
@@ -20,11 +20,13 @@ func _initialize() -> void:
 		options[key] = args[i + 1]
 	var out: String = options["--out"]
 	var players := int(options["--players"] as String)
-	var stars := int(options["--stars"] as String)
+	# без --stars число звёзд растёт с числом игроков
+	var stars := int(options["--stars"] as String) if options["--stars"] != "" \
+			else int(Balance.DEFAULT_STARS.get(players, 0))
 	var batch: bool = options["--count"] != ""
 	var count := int(options["--count"] as String) if batch else 1
 	var special := SPECIAL_NAMES.find(options["--special"] as String)
-	if special == -1 or out.is_empty() or players < 2 or players > 4 or stars < players or count < 1:
+	if special == -1 or out.is_empty() or players < 2 or players > Balance.MAX_PLAYERS or stars < players or count < 1:
 		_fail(USAGE)
 		return
 	var directory := out.get_base_dir()
@@ -36,6 +38,7 @@ func _initialize() -> void:
 		p.seed = int(options["--seed"] as String) + i
 		p.star_count = stars
 		p.player_count = players
+		p.map_size = MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[players]]
 		p.special_stars = special
 		var level := MapGen.generate(p)
 		var path := out

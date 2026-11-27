@@ -2,8 +2,6 @@ extends MenuScreen
 ## «Случайная битва»: параметры генератора, предпросмотр карты, запуск боя.
 
 const DIFFICULTY_TITLES: Array[String] = ["Лёгкая", "Средняя", "Сложная"]
-const SIZE_TITLES: Array[String] = ["Малая", "Средняя", "Большая"]
-const SIZES: Array[Vector2i] = [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 const MAX_SEED := 999999
 
 var preview: MapPreview = MapPreview.new()
@@ -44,8 +42,11 @@ func build() -> void:
 	grid.add_theme_constant_override("v_separation", 12)
 	column.add_child(grid)
 
+	players_box.value_changed.connect(func(value: float) -> void:
+		stars_box.set_value_no_signal(Balance.DEFAULT_STARS[int(value)])
+		size_option.select(Balance.DEFAULT_MAP_SIZE[int(value)]))
 	# [поле, подпись, минимум, максимум, значение]
-	for spec: Array in [[stars_box, "Звёзд", 8, 40, 20], [players_box, "Игроков", 2, 4, 2],
+	for spec: Array in [[stars_box, "Звёзд", 8, 40, 20], [players_box, "Игроков", 2, Balance.MAX_PLAYERS, 2],
 			[seed_box, "Seed", 0, MAX_SEED, randi() % (MAX_SEED + 1)]]:
 		var box: SpinBox = spec[0]
 		box.min_value = spec[2]
@@ -55,7 +56,7 @@ func build() -> void:
 		field(grid, spec[1], box)
 	# [список, подпись, пункты, выбранный]
 	for spec: Array in [[difficulty_option, "Сложность ИИ", DIFFICULTY_TITLES, PlayerState.Difficulty.NORMAL],
-			[size_option, "Размер карты", SIZE_TITLES, 1],
+			[size_option, "Размер карты", MapGen.SIZE_TITLES, 1],
 			[special_option, "Особые звёзды", MapGen.SPECIAL_TITLES, MapGen.Specials.NONE]]:
 		var option: OptionButton = spec[0]
 		for item: String in spec[2]:
@@ -86,7 +87,7 @@ func generate() -> void:
 	params.star_count = int(stars_box.value)
 	params.player_count = int(players_box.value)
 	params.difficulty = difficulty_option.selected as PlayerState.Difficulty
-	params.map_size = SIZES[size_option.selected]
+	params.map_size = MapGen.SIZES[size_option.selected]
 	params.special_stars = special_option.selected
 	preview.level = MapGen.generate(params)
 	var placed := preview.level.stars.size()

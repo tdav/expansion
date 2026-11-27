@@ -5,8 +5,8 @@ namespace Expansion.Server;
 /// <summary>Тонкий хаб: лобби, комнаты и ретрансляция. Содержимое payload сервер не разбирает.</summary>
 public sealed class GameHub(Lobby lobby) : Hub
 {
-    public const int ProtocolVersion = 1;
-    public const int MaxMembers = 4;
+    public const int ProtocolVersion = 2; // 2: до 6 игроков в партии
+    public const int MaxMembers = 6; // у игры своя Balance.MAX_PLAYERS
     public const int MaxNameLength = 24;
 
     public async Task<LobbyInfo> JoinLobby(string name, int protocolVersion)

@@ -1,5 +1,5 @@
 extends SceneTree
-## Бот-прогон: два тупых бота играют duel.json на скорости 1x до победы.
+## Бот-прогон: тупые боты играют до победы на скорости 1x — вдвоём duel.json и вшестером сгенерированную карту.
 ## Каждые 2 с бот шлёт 100 % с сильнейшей своей звезды в ближайшую достижимую чужую.
 
 const LEVEL_PATH := "res://data/levels/test/duel.json"
@@ -13,7 +13,20 @@ func _initialize() -> void:
 		printerr("BOT RUN FAIL: ", result["errors"])
 		quit(1)
 		return
-	var sim := Sim.from_level(result["level"] as LevelData)
+	var params := MapGen.Params.new()
+	params.seed = 1
+	params.player_count = Balance.MAX_PLAYERS
+	params.star_count = Balance.DEFAULT_STARS[Balance.MAX_PLAYERS]
+	params.map_size = MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[Balance.MAX_PLAYERS]]
+	for level: LevelData in [result["level"] as LevelData, MapGen.generate(params)]:
+		if not play(level):
+			quit(1)
+			return
+	quit(0)
+
+
+func play(level: LevelData) -> bool:
+	var sim := Sim.from_level(level)
 	var steps := 0
 	while sim.winner() == -1 and sim.elapsed < TIME_LIMIT:
 		if steps % BOT_PERIOD_STEPS == 0:
@@ -22,11 +35,10 @@ func _initialize() -> void:
 		sim.step(Balance.FIXED_DT)
 		steps += 1
 	if sim.winner() == -1:
-		printerr("BOT RUN FAIL: нет победителя за %.0f с" % TIME_LIMIT)
-		quit(1)
-		return
-	print("BOT RUN OK: winner=%d elapsed=%.1f moves=%s" % [sim.winner(), sim.elapsed, str(sim.moves)])
-	quit(0)
+		printerr("BOT RUN FAIL: игроков %d, нет победителя за %.0f с" % [sim.players.size(), TIME_LIMIT])
+		return false
+	print("BOT RUN OK: players=%d winner=%d elapsed=%.1f moves=%s" % [sim.players.size(), sim.winner(), sim.elapsed, str(sim.moves)])
+	return true
 
 
 func act(sim: Sim, player_id: int) -> void:
