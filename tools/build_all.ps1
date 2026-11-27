@@ -122,8 +122,12 @@ foreach ($program in $programs) {
 	$text = Get-Content -LiteralPath $runLog -Raw -Encoding utf8
 	Add-Content -LiteralPath $log -Value "=== run $($program.Exe) (exit $($process.ExitCode), $seconds с)`n$text" -Encoding utf8
 	# Принудительный выход по --quit-after обрывает играющую музыку меню, и Godot пишет о ресурсах
-	# «still in use at exit» — это единственная допустимая ERROR-строка.
+	# «still in use at exit». Вторая допустимая пара ERROR — на машине нет активного устройства вывода
+	# звука (наушники и мониторы отключены), и Godot уходит на фиктивный драйвер. Остальные ERROR — провал.
 	$checked = $text -replace '(?m)^ERROR: \d+ resources still in use at exit.*$', ''
+	if ($text -match 'All audio drivers failed') {
+		$checked = $checked -replace '(?m)^ERROR: (WASAPI: init_output_device error|Condition "hr != \(\(HRESULT\)0x00000000\)" is true\. Returning: ERR_CANT_OPEN)\.?\r?\n\s+at: (init|audio_device_init) \(drivers/wasapi/.*$', ''
+	}
 	if ($process.ExitCode -ne 0 -or $seconds -lt 9 -or $checked -match $errorPattern) {
 		Write-Host $text; throw "$($program.Exe): ошибка запуска (exit $($process.ExitCode), $([math]::Round($seconds, 1)) с)"
 	}
