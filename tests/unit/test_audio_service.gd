@@ -51,3 +51,21 @@ func test_capture_by_local_player_plays_capture() -> void:
 func test_capture_from_local_player_plays_lose() -> void:
 	Events.star_captured.emit(0, SettingsService.local_player_id, 2)
 	assert_eq(_assigned_streams(), [AudioService.SFX[&"lose"]] as Array[AudioStream])
+
+
+## В сети локальный игрок — тот, за кого играет партия, а не настройка (там всегда 1).
+func test_network_player_hears_own_events() -> void:
+	var game: Game = (load("res://scenes/game/Game.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(game)
+	var level: LevelData = LevelIO.load_file("res://data/levels/test/duel.json")["level"]
+	game.setup(level, SceneRouter.Mode.NETWORK, {"net_role": "client", "local_player_id": 2})
+	var previous := get_tree().current_scene
+	get_tree().current_scene = game
+	before_each()
+	Events.star_captured.emit(0, 1, 2)
+	assert_eq(_assigned_streams(), [AudioService.SFX[&"capture"]] as Array[AudioStream])
+	before_each()
+	game.finish(2)
+	assert_eq(_assigned_streams(), [AudioService.SFX[&"victory"]] as Array[AudioStream])
+	get_tree().current_scene = previous
+	game.free()

@@ -113,16 +113,23 @@ func set_bus_volume_db(bus: StringName, db: float) -> void:
 
 
 func _on_star_captured(_star_id: int, old_owner: int, new_owner: int) -> void:
-	if new_owner == SettingsService.local_player_id:
+	var local := _local_player_id()
+	if new_owner == local:
 		play_sfx(&"capture")
-	elif old_owner == SettingsService.local_player_id:
+	elif old_owner == local:
 		play_sfx(&"lose")
 
 
 func _on_fleet_sent(player_id: int, _count: int) -> void:
-	if player_id == SettingsService.local_player_id:
+	if player_id == _local_player_id():
 		play_sfx(&"send")
 
 
 func _on_game_over(winner_id: int) -> void:
-	play_sfx(&"victory" if winner_id == SettingsService.local_player_id else &"defeat")
+	play_sfx(&"victory" if winner_id == _local_player_id() else &"defeat")
+
+
+## За кого играют в идущей партии: в сети это не обязательно игрок из настроек.
+func _local_player_id() -> int:
+	var game := get_tree().current_scene as Game
+	return game.local_player_id if game != null else SettingsService.local_player_id
