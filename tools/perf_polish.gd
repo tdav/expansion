@@ -2,6 +2,8 @@ extends Node
 ## Замер FPS в настоящей игровой сцене (нужен рендер): карта MapGen на 60 звёзд, 4 ИИ Hard,
 ## не меньше 3000 кораблей в партии. Лог — build/perf_polish.log, exit 1 при FPS ниже порога.
 ##   godot --path . -s tools/run_node.gd -- res://tools/perf_polish.gd
+## PERF_FOG=on|off — туман войны принудительно (иначе авто по числу звёзд).
+## PERF_VSYNC=off — без вертикальной синхронизации.
 
 const LOG := "res://build/perf_polish.log"
 const WARMUP := 3.0
@@ -19,9 +21,13 @@ var worst_frame: float = 0.0
 var min_fps: float = INF
 var captures: int = 0
 var low_ships: int = 1000000
+var frame_times: PackedFloat64Array = []
 
 
 func _ready() -> void:
+	# SettingsService при старте включает vsync и перебивает --disable-vsync
+	if OS.get_environment("PERF_VSYNC") == "off":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_start_game()
 	get_tree().process_frame.connect(_keep_local_alive)
 
@@ -39,11 +45,20 @@ func _start_game() -> void:
 	var level := MapGen.generate(params)
 	game = (load("res://scenes/game/Game.tscn") as PackedScene).instantiate()
 	add_child(game)
-	game.setup(level, SceneRouter.Mode.RANDOM, {})
+	game.setup(level, SceneRouter.Mode.RANDOM, {"fog": _fog_mode()})
 	game.sim.star_captured.connect(func(_s: int, _o: int, _n: int) -> void: captures += 1)
 	_line("карта seed=%d: звёзд %d, игроков %d, ИИ Hard %d" % [map_seed, game.sim.stars.size(),
 			game.sim.players.size(),
 			game.sim.players.filter(func(p: PlayerState) -> bool: return p.is_ai).size()])
+
+
+func _fog_mode() -> Visibility.Mode:
+	match OS.get_environment("PERF_FOG"):
+		"on":
+			return Visibility.Mode.ON
+		"off":
+			return Visibility.Mode.OFF
+	return Visibility.Mode.AUTO
 
 
 ## Игра заканчивается, когда выбывает локальный игрок, а тут все — боты: переключаемся на живого.
@@ -69,6 +84,7 @@ func _process(delta: float) -> void:
 	if time < WARMUP:
 		return
 	frames += 1
+	frame_times.append(delta / Engine.time_scale)
 	worst_frame = maxf(worst_frame, delta / Engine.time_scale)
 	low_ships = mini(low_ships, ships)
 	if time - WARMUP < next_report:
@@ -103,6 +119,14 @@ func _top_up(amount: int) -> void:
 func _finish() -> void:
 	var average := frames / (time - WARMUP)
 	var passed := min_fps >= MIN_FPS and average >= MIN_FPS
+	# 1 % low — средний FPS по самому медленному проценту кадров
+	frame_times.sort()
+	var slow := frame_times.slice(frame_times.size() - maxi(1, frame_times.size() / 100))
+	var slow_sum := 0.0
+	for frame: float in slow:
+		slow_sum += frame
+	_line("ИТОГ avg=%.1f min=%.0f low1=%.1f туман=%s" % [average, min_fps, slow.size() / slow_sum,
+			"вкл" if game.fog != null else "выкл"])
 	_line("PERF %s: %.0f с, средний FPS %.1f, минимум Performance.TIME_FPS %.0f (порог %.0f), худший кадр %.1f мс, кораблей не меньше %d, захватов %d" % [
 			"OK" if passed else "FAIL", time - WARMUP, average, min_fps, MIN_FPS, worst_frame * 1000.0,
 			low_ships, captures])
