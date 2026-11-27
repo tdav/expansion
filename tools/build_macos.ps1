@@ -89,8 +89,8 @@ $packCheck = Join-Path $build 'pack_check_macos.gd'
 Set-Content -LiteralPath $packCheck -Value $Matches[1] -Encoding utf8
 
 $programs = @(
-	@{ Preset = 'Expansion (macOS)'; Zip = 'Expansion-macOS.zip'; Id = 'org.expansion.game'; Scene = 'res://scenes/main/Main.tscn' }
-	@{ Preset = 'MapGen (macOS)'; Zip = 'MapGen-macOS.zip'; Id = 'org.expansion.mapgen'; Scene = 'res://scenes/mapgen/MapGen.tscn' }
+	@{ Preset = 'Expansion (macOS)'; Zip = 'Expansion-macOS.zip'; Name = 'Expansion'; Id = 'org.expansion.game'; Scene = 'res://scenes/main/Main.tscn' }
+	@{ Preset = 'MapGen (macOS)'; Zip = 'MapGen-macOS.zip'; Name = 'MapGen'; Id = 'org.expansion.mapgen'; Scene = 'res://scenes/mapgen/MapGen.tscn' }
 )
 foreach ($program in $programs) {
 	$zipPath = Join-Path $mac $program.Zip
@@ -116,6 +116,8 @@ foreach ($program in $programs) {
 		$nodes = @($xml.plist.dict.ChildNodes)
 		for ($i = 0; $i -lt $nodes.Count - 1; $i++) { if ($nodes[$i].Name -eq 'key') { $plist[$nodes[$i].InnerText] = $nodes[$i + 1].InnerText } }
 		if ($plist['CFBundleIdentifier'] -ne $program.Id) { throw "$($program.Zip): CFBundleIdentifier = $($plist['CFBundleIdentifier'])" }
+		# Имя в Finder и Dock берётся из имени бандла и InfoPlist.strings (config/name с учётом переопределений пресета)
+		if ($app -ne "$($program.Name).app" -or $plist['CFBundleName'] -ne $program.Name) { throw "$($program.Zip): бандл $app, CFBundleName = $($plist['CFBundleName'])" }
 
 		$exeName = $plist['CFBundleExecutable']
 		$exe = $zip.GetEntry("$app/Contents/MacOS/$exeName")
