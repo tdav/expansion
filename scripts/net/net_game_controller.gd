@@ -7,6 +7,9 @@ const SNAPSHOT_PERIOD_MS := 100
 ## Человек столько не нажмёт, запас нужен на пачку команд после задержки в сети.
 const COMMANDS_PER_WINDOW := 10
 const COMMAND_WINDOW_MS := 100
+## с игрового времени: на столько вперёд клиент проверяет команду — хост применит её позже снимка
+## ponytail: фиксированный запас; при долгой сети или скорости ×3 нужен ответ хоста об отказе
+const PROBE_AHEAD := 0.25
 const SPEED_ACTIONS: Array[StringName] = [&"speed_up", &"speed_down", &"speed_reset"]
 const EXIT_DELAY := 5.0  # с: сколько висит сообщение об обрыве до выхода в меню
 const LOBBY_SCENE := "res://scenes/menus/net/NetLobby.tscn"
@@ -162,9 +165,13 @@ func send_command(cmd: Dictionary) -> bool:
 	probe.graph = game.sim.graph
 	for star: StarState in game.sim.stars:
 		probe.stars.append(StarState.from_dict(star.to_dict()))
-	probe.apply_snapshot(game.sim.to_snapshot())
-	if not probe.apply_command(cmd):
-		return false
+	var snapshot := game.sim.to_snapshot()
+	# команда должна проходить и сейчас, и чуть позже: иначе на закрытии блокиратора она пропадёт молча
+	for ahead: float in [0.0, PROBE_AHEAD]:
+		probe.apply_snapshot(snapshot)
+		probe.elapsed += ahead
+		if not probe.apply_command(cmd):
+			return false
 	NetSession.send_to_host({"k": "cmd", "c": cmd})
 	return true
 
@@ -276,6 +283,8 @@ func _process(delta: float) -> void:
 	else:
 		blend_time += delta
 		var weight := minf(blend_time / blend_length, 1.0)
+		# таймеры особых звёзд идут между снимками плавно; на паузе хоста стоят
+		game.sim.view_ahead = 0.0 if host_paused else minf(blend_time, blend_length) * game.sim.game_speed
 		for fleet: FleetState in game.sim.fleets:
 			if to_progress.has(fleet.id):
 				fleet.progress = lerpf(from_progress[fleet.id], to_progress[fleet.id], weight)

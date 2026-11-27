@@ -1,21 +1,14 @@
 class_name SpecialStarView extends Node2D
 ## Украшения особых звёзд поверх тел: лучи пульсара, спираль телепорта, кольца ловушки, замок
 ## блокиратора, кольца-таймеры и значок типа. Всё считается от Sim (kind, elapsed), а не от
-## сигналов, поэтому работает и у сетевого клиента. Центр звезды с числом кораблей не закрывается.
+## сигналов (время — sim.view_time()), поэтому работает и у сетевого клиента. Центр звезды с числом кораблей не закрывается.
 
 const TIMER_GAP := 6.0  # px от края звезды до кольца-таймера
 const OUTLINE := Color(0.035, 0.047, 0.09)
 
 var sim: Sim
 var palette: Palette
-var spin: float = 0.0  # только декоративное движение; таймеры берутся из sim.elapsed
-
-
-## Секунд до смены состояния блокиратора (открыт ↔ закрыт).
-static func blocker_time_to_change(star: StarState, t: float) -> float:
-	var cycle := Balance.BLOCKER_OPEN + Balance.BLOCKER_CLOSED
-	var into := fposmod(t + star.phase, cycle)
-	return (Balance.BLOCKER_OPEN if into < Balance.BLOCKER_OPEN else cycle) - into
+var spin: float = 0.0  # только декоративное движение; таймеры берутся из sim.view_time()
 
 
 func bind(game_sim: Sim, view_palette: Palette) -> void:
@@ -39,10 +32,10 @@ func _draw() -> void:
 		var at := star.pos
 		var radius := StarView.RADII[star.size]
 		var color: Color = Palette.KIND_COLORS[star.kind]
-		var open := Balance.blocker_open(star, sim.elapsed)
+		var open := Balance.blocker_open(star, sim.view_time())
 		match star.kind:
 			StarState.Kind.PULSAR:
-				var left := Balance.pulsar_time_to_pulse(star, sim.elapsed)
+				var left := Balance.pulsar_time_to_pulse(star, sim.view_time())
 				var near := 1.0 - left / Balance.PULSAR_PERIOD
 				# чем ближе импульс, тем чаще и длиннее биение лучей
 				var beat := 0.5 + 0.5 * sin(spin * 4.0 + near * near * 60.0)
@@ -73,7 +66,7 @@ func _draw() -> void:
 					draw_arc(at, radius + 5.0 + f * 24.0, 0.0, TAU, 32, Color(color, 0.9 - f * 0.7), 3.0 - f * 1.5, true)
 			StarState.Kind.BLOCKER:
 				var shade := color if open else Game.LOSS_COLOR
-				var share := blocker_time_to_change(star, sim.elapsed) \
+				var share := Balance.blocker_time_to_change(star, sim.view_time()) \
 						/ (Balance.BLOCKER_OPEN if open else Balance.BLOCKER_CLOSED)
 				draw_arc(at, radius + TIMER_GAP, 0.0, TAU, 32, Color(shade, 0.22), 4.0 if open else 9.0)
 				draw_arc(at, radius + TIMER_GAP, -PI / 2.0, -PI / 2.0 + TAU * share, 32, shade, 4.0, true)

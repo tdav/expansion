@@ -43,8 +43,10 @@ func _draw() -> void:
 		if star.owner != game.local_player_id or star.waypoint_target == -1:
 			continue
 		var path := sim.path_for(star.owner, star.id, star.waypoint_target)
-		# пути сейчас нет (транзит потерян) — рисуем бледно напрямую
+		# пути сейчас нет: закрыт блокиратор — бледно по маршруту, транзит потерян — бледно напрямую
 		var color := Color(own.lightened(0.4), 0.85 if not path.is_empty() else 0.3)
+		if path.is_empty():
+			path = sim.path_for(star.owner, star.id, star.waypoint_target, true)
 		if path.is_empty():
 			path = PackedInt32Array([star.id, star.waypoint_target])
 		for leg: int in path.size() - 1:

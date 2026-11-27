@@ -139,6 +139,30 @@ func test_client_command_prechecked_without_changing_state() -> void:
 	assert_false(client.game.issue({"t": "send", "p": 2, "src": [0], "dst": 2, "pct": 1.0}))
 
 
+func test_client_refuses_command_about_to_hit_closing_blocker() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	var sim := client.game.sim
+	sim.star_by_id(5).kind = StarState.Kind.BLOCKER
+	sim.elapsed = Balance.BLOCKER_OPEN - 0.1  # открыт, но закроется раньше, чем команда дойдёт
+	client.apply_host_snapshot(_snap(sim))
+	assert_false(client.game.issue({"t": "send", "p": 2, "src": [1], "dst": 5, "pct": 1.0}))
+	sim.elapsed = 1.0
+	assert_true(client.game.issue({"t": "send", "p": 2, "src": [1], "dst": 5, "pct": 1.0}))
+
+
+func test_client_timers_run_between_snapshots() -> void:
+	var client := _game("client", {"local_player_id": 2})
+	var sim := client.game.sim
+	client.apply_host_snapshot(_snap(sim))
+	client._process(client.blend_length / 2.0)
+	assert_almost_eq(sim.view_time() - sim.elapsed, client.blend_length / 2.0, 0.001)
+	client._process(1.0)
+	assert_almost_eq(sim.view_time() - sim.elapsed, client.blend_length, 0.001)
+	client.apply_host_snapshot(_snap(sim, true))
+	client._process(0.05)
+	assert_eq(sim.view_time(), sim.elapsed, "на паузе хоста таймеры стоят")
+
+
 func test_client_cannot_pause() -> void:
 	var client := _game("client", {"local_player_id": 2})
 	client.game.set_paused(true)

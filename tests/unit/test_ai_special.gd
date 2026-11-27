@@ -52,6 +52,17 @@ func test_ai_moves_surplus_off_pulsar_before_pulse() -> void:
 	assert_lt(sim.stars[1].ships, 1.0, "резерв на пульсаре не держим")
 
 
+# по ребру ловушки за 3 с из радиуса не выйти: уходить надо раньше
+func test_ai_leaves_pulsar_early_enough_for_trap_lane() -> void:
+	var sim := _sim([1, 1, 2], [40.0, 40.0, 500.0])
+	sim.stars[1].kind = StarState.Kind.PULSAR
+	var need := Balance.PULSAR_RADIUS / (Balance.FLEET_SPEED * Balance.TRAP_SPEED_MULT)
+	sim.elapsed = Balance.PULSAR_PERIOD - need - 0.5
+	var sends := _sends(sim, EASY)
+	assert_eq(sends.size(), 1)
+	assert_eq(sends[0]["src"], [1])
+
+
 func test_ai_values_teleport_pair() -> void:
 	# из звезды 2 одинаково близко: обычная 1 (5 кораблей) и телепорт 3 (10), пара телепорта — 0
 	var sim := _sim([1, 0, 1, 0], [0.0, 5.0, 50.0, 10.0])

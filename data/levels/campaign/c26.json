@@ -22,8 +22,8 @@
 		}
 	],
 	"challenges": {
-		"max_moves": 1043,
-		"time_s": 291
+		"max_moves": 909,
+		"time_s": 281
 	},
 	"id": "c26",
 	"lanes": [

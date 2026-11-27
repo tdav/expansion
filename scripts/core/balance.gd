@@ -44,6 +44,13 @@ static func blocker_open(star: StarState, t: float) -> bool:
 			or fposmod(t + star.phase, BLOCKER_OPEN + BLOCKER_CLOSED) < BLOCKER_OPEN
 
 
+## Секунд до смены состояния блокиратора (открыт ↔ закрыт).
+static func blocker_time_to_change(star: StarState, t: float) -> float:
+	var cycle := BLOCKER_OPEN + BLOCKER_CLOSED
+	var into := fposmod(t + star.phase, cycle)
+	return (BLOCKER_OPEN if into < BLOCKER_OPEN else cycle) - into
+
+
 ## Секунд до следующего импульса; INF, если звезда не пульсар.
 static func pulsar_time_to_pulse(star: StarState, t: float) -> float:
 	if star.kind != StarState.Kind.PULSAR:

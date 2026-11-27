@@ -36,12 +36,12 @@ func lanes() -> Array[Vector2i]:
 	return result
 
 
-## Дейкстра по длине рёбер. Промежуточные узлы — только где passable.call(id) == true;
+## Дейкстра по весу рёбер: edge_weight.call(a, b) -> float, без него — длина. Промежуточные узлы — только где passable.call(id) == true;
 ## источник и цель не проверяются. Путь включает from и to; пустой, если пути нет.
 ## Варп из warps (длина 0) проходим, только если passable истинно для ОБОИХ его концов.
 ## edge_passable.call(a, b) == false закрывает обычное ребро; без него открыты все.
 func shortest_path(from: int, to: int, positions: Dictionary, passable: Callable,
-		edge_passable: Callable = Callable()) -> PackedInt32Array:
+		edge_passable: Callable = Callable(), edge_weight: Callable = Callable()) -> PackedInt32Array:
 	if from == to:
 		return PackedInt32Array([from])
 	var dist: Dictionary = {from: 0.0}
@@ -63,10 +63,11 @@ func shortest_path(from: int, to: int, positions: Dictionary, passable: Callable
 		done[current] = true
 		if current != from and not passable.call(current):
 			continue
-		var edges: Dictionary = {}  # сосед -> длина ребра
+		var edges: Dictionary = {}  # сосед -> вес ребра
 		for next: int in neighbors(current):
 			if not edge_passable.is_valid() or edge_passable.call(current, next):
-				edges[next] = (positions[current] as Vector2).distance_to(positions[next])
+				edges[next] = edge_weight.call(current, next) if edge_weight.is_valid() \
+						else (positions[current] as Vector2).distance_to(positions[next])
 		var warp: int = warps.get(current, -1)
 		if warp != -1 and passable.call(current) and passable.call(warp):
 			edges[warp] = 0.0
