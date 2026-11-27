@@ -2,8 +2,6 @@ extends MenuScreen
 ## Экран «Сеть»: подключение (маячок или адрес) -> список комнат -> комната с картой и слотами.
 ## Всё сетевое состояние — в NetSession; экран только показывает его и вызывает действия.
 
-const SIZE_TITLES: Array[String] = ["Малая", "Средняя", "Большая"]
-const SIZES: Array[Vector2i] = [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 const SLOT_TITLES: Array[String] = ["Человек", "ИИ: лёгкий", "ИИ: средний", "ИИ: сложный"]
 const DIFFICULTY_TITLES: Array[String] = ["лёгкий", "средний", "сложный"]
 const SERVER_TTL_MS := 3500
@@ -134,7 +132,7 @@ func update_map() -> void:
 		params.seed = int(seed_box.value)
 		params.star_count = int(stars_box.value)
 		params.player_count = int(players_box.value)
-		params.map_size = SIZES[size_option.selected]
+		params.map_size = MapGen.SIZES[size_option.selected]
 		params.special_stars = special_option.selected
 		level = MapGen.generate(params)
 	update_slots()
@@ -240,8 +238,11 @@ func _build_room() -> void:
 	source_option.add_item("Файл уровня")
 	source_option.item_selected.connect(update_map.unbind(1))
 	field(map_grid, "Карта", source_option)
+	players_box.value_changed.connect(func(value: float) -> void:
+		stars_box.set_value_no_signal(Balance.DEFAULT_STARS[int(value)])
+		size_option.select(Balance.DEFAULT_MAP_SIZE[int(value)]))
 	# [поле, подпись, минимум, максимум, значение]
-	for spec: Array in [[stars_box, "Звёзд", 8, 40, 20], [players_box, "Игроков", 2, 4, 2],
+	for spec: Array in [[stars_box, "Звёзд", 8, 40, 20], [players_box, "Игроков", 2, Balance.MAX_PLAYERS, 2],
 			[seed_box, "Seed", 0, MAX_SEED, randi() % (MAX_SEED + 1)]]:
 		var box: SpinBox = spec[0]
 		box.min_value = spec[2]
@@ -249,7 +250,7 @@ func _build_room() -> void:
 		box.value = spec[4]
 		box.value_changed.connect(update_map.unbind(1))
 		field(map_grid, spec[1], box)
-	for item: String in SIZE_TITLES:
+	for item: String in MapGen.SIZE_TITLES:
 		size_option.add_item(item)
 	size_option.select(1)
 	size_option.item_selected.connect(update_map.unbind(1))
@@ -288,7 +289,7 @@ func _show_view() -> void:
 	if online and not in_room:
 		_clear(room_list)
 		for info: Dictionary in NetSession.rooms:
-			button(room_list, "Войти: %s (%d/4)" % [info["name"], (info["members"] as Array).size()],
+			button(room_list, "Войти: %s (%d/%d)" % [info["name"], (info["members"] as Array).size(), Balance.MAX_PLAYERS],
 					NetSession.join_room.bind(str(info["id"])))
 		if NetSession.rooms.is_empty():
 			var empty := Label.new()

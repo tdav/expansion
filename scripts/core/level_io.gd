@@ -1,7 +1,7 @@
 class_name LevelIO
 ## Чтение и запись уровня в JSON:
 ## {"id","name","size":[w,h],"seed",
-##  "players":[{"id":1..4,"ai",["difficulty","aggression","color","remote","prod_bonus"]}],
+##  "players":[{"id":1..6,"ai",["difficulty","aggression","color","remote","prod_bonus"]}],
 ##  "stars":[{"id","pos":[x,y],"size":"S|M|L|XL","owner","ships",
 ##            ["upgrade":"none|shield|prod","upgrade_level":0..3,"waypoint_target","name",
 ##             "kind":"normal|pulsar|teleport|trap|blocker","pair":id,"phase":с]}],
@@ -37,8 +37,8 @@ static func parse(text: String) -> Dictionary:
 		errors.append("в уровне нет ни одного игрока (players)")
 	else:
 		for p: Variant in players:
-			if not p is Dictionary or not is_int(p.get("id")) or p["id"] < 1 or p["id"] > 4:
-				errors.append("игрок %s: нужен объект с id от 1 до 4" % str(p))
+			if not p is Dictionary or not is_int(p.get("id")) or p["id"] < 1 or p["id"] > Balance.MAX_PLAYERS:
+				errors.append("игрок %s: нужен объект с id от 1 до %d" % [str(p), Balance.MAX_PLAYERS])
 				continue
 			var pid := int(p["id"])
 			if player_ids.has(pid):

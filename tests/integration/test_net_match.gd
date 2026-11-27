@@ -79,6 +79,46 @@ func test_client_command_rejected_for_foreign_player() -> void:
 	assert_eq(sim.fleets[0].owner, 2)
 
 
+func test_six_slots_commands_and_snapshot() -> void:
+	var params := MapGen.Params.new()
+	params.seed = 3
+	params.star_count = Balance.DEFAULT_STARS[6]
+	params.player_count = 6
+	params.map_size = MapGen.SIZES[Balance.DEFAULT_MAP_SIZE[6]]
+	var level := MapGen.generate(params)
+	var ids: Array[int] = []
+	for player: PlayerState in level.players:
+		ids.append(player.id)
+		player.is_ai = false
+		player.is_remote = player.id != 1
+	var connected: Array = range(1, 7).map(func(i: int) -> Dictionary: return {"id": "m%d" % i})
+	var assigned := NetSession.assign_slots(ids, {}, connected)
+	assert_true(assigned["ready"])
+	assert_eq((assigned["slots"] as Array).back(), {"p": 6, "member": "m6", "difficulty": -1})
+
+	var members: Dictionary = {}
+	for id: int in range(2, 7):
+		members["m%d" % id] = id
+	var game: Game = GAME.instantiate()
+	add_child_autofree(game)
+	game.setup(level, SceneRouter.Mode.NETWORK, {"net_role": "host", "members": members, "local_player_id": 1})
+	game.set_process(false)
+	var host := NetGameController.new()
+	game.add_controller(host)
+	host.setup(game)
+	for id: int in [5, 6]:
+		var start: StarState = game.sim.stars.filter(func(s: StarState) -> bool: return s.owner == id)[0]
+		var near: int = game.sim.graph.neighbors(start.id)[0]
+		assert_true(host.on_client_payload("m%d" % id, _command(id, start.id, near)), "команда игрока %d" % id)
+	assert_eq(game.sim.fleets.map(func(f: FleetState) -> int: return f.owner), [5, 6])
+
+	var copy := Sim.from_level(LevelIO.parse(LevelIO.to_json(level))["level"] as LevelData)
+	assert_true(copy.apply_snapshot(JSON.parse_string(JSON.stringify(game.sim.to_snapshot()))))
+	assert_eq(copy.players.size(), 6)
+	assert_eq(copy.fleets.map(func(f: FleetState) -> int: return f.owner), [5, 6])
+	assert_eq(copy.moves_of(6), 1)
+
+
 func test_host_rejects_commands_while_paused() -> void:
 	var host := _game("host", {"members": {"guest": 2}})
 	host.game.set_paused(true)
