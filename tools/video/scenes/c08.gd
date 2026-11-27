@@ -58,6 +58,10 @@ func play() -> void:
 	open_level("sp_hover")
 	for id_own: int in [1, 2, 3, 4, 5]:
 		star(id_own).owner = 1
+	# блокиратор должен закрыться за секунду до слов о передышке
+	var close_at := lerpf(paragraphs[6].x, paragraphs[6].y, 0.68) - 1.0
+	star(5).phase = fposmod(Balance.BLOCKER_OPEN - (close_at - now()) - game.sim.elapsed,
+			Balance.BLOCKER_OPEN + Balance.BLOCKER_CLOSED)
 	caption("Особые звёзды — тоже оружие", 3.0)
 	await at(6, 0.2)
 	mark(3, 3.0, "переброска резерва")

@@ -6,7 +6,7 @@ func _init() -> void:
 	heading = ""
 
 
-## Титры: озвучки нет, длина задана здесь (то же число в build_video.ps1).
+## Титры: озвучки нет, длина задана здесь.
 const LINES: Array[Array] = [
 	["Спасибо за внимание!", 56],
 	["", 20],
@@ -22,7 +22,7 @@ const LINES: Array[Array] = [
 
 func play() -> void:
 	cursor_visible = false
-	duration = 8.0
+	duration = 7.0
 	add_child(MenuMap.new())
 	var layer := CanvasLayer.new()
 	add_child(layer)
