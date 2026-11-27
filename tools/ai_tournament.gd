@@ -1,5 +1,5 @@
 extends SceneTree
-## Турнир ИИ на картах MapGen (20 звёзд, 2 игрока):
+## Турнир ИИ на картах MapGen (--stars, по умолчанию 20; 2 игрока; --limit — игровых секунд на партию):
 ##   --headless --path . -s tools/ai_tournament.gd -- --a hard --b easy --seeds 1..50 [--min 90] [--special none]
 ## Стороны чередуются по сидам. Победа не в пользу A или ничья по лимиту — не победа A.
 ## Exit 1, если доля побед A ниже --min (по умолчанию 90 % для hard, иначе 70 %).
@@ -13,7 +13,7 @@ const SPECIAL_SHARE := 0.1
 
 
 func _initialize() -> void:
-	var options := {"a": "hard", "b": "easy", "seeds": "1..50", "min": "", "special": "few"}
+	var options := {"a": "hard", "b": "easy", "seeds": "1..50", "min": "", "special": "few", "stars": "20", "limit": str(TIME_LIMIT)}
 	var args := OS.get_cmdline_user_args()
 	for i: int in range(0, args.size() - 1, 2):
 		options[args[i].trim_prefix("--")] = args[i + 1]
@@ -37,7 +37,8 @@ func _initialize() -> void:
 	for map_seed: int in range(first, last + 1):
 		var params := MapGen.Params.new()
 		params.seed = map_seed
-		params.star_count = 20
+		params.star_count = (options["stars"] as String).to_int()
+		params.map_size = MapGen.SIZES[maxi(Balance.DEFAULT_MAP_SIZE[2], MapGen.size_for(params.star_count))]
 		params.player_count = 2
 		params.human_players = 0
 		var special: bool = options["special"] != "none"
@@ -56,7 +57,7 @@ func _initialize() -> void:
 			player.prod_bonus = 1.0  # бонус Hard ставит сам AI
 			bots.append(AI.new(player.id, player.difficulty, player.aggression, map_seed * 10 + player.id))
 		var sim := Sim.from_level(level)
-		while not sim.is_over and sim.elapsed < TIME_LIMIT:
+		while not sim.is_over and sim.elapsed < (options["limit"] as String).to_float():
 			for bot: AI in bots:
 				for command: Dictionary in bot.think(sim, STEP):
 					sim.apply_command(command)

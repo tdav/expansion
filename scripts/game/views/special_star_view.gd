@@ -7,6 +7,7 @@ const TIMER_GAP := 6.0  # px от края звезды до кольца-тай
 const OUTLINE := Color(0.035, 0.047, 0.09)
 
 var sim: Sim
+var fog: FogOfWar
 var palette: Palette
 var spin: float = 0.0  # только декоративное движение; таймеры берутся из sim.view_time()
 
@@ -27,7 +28,7 @@ func _draw() -> void:
 	if sim == null:
 		return
 	for star: StarState in sim.stars:
-		if star.kind == StarState.Kind.NORMAL:
+		if star.kind == StarState.Kind.NORMAL or (fog != null and fog.alpha(star.id) < 0.5):
 			continue
 		var at := star.pos
 		var radius := StarView.RADII[star.size]

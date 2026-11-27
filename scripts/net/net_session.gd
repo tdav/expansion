@@ -6,7 +6,8 @@ extends Node
 ##   хост → комната (Broadcast):
 ##     {"k":"lobby","map":<JSON уровня>,"slots":["строка слота",…]}  — комната до старта
 ##     {"k":"lobby","busy":true}  — кто-то вошёл посреди партии
-##     {"k":"start","level":<JSON уровня>,"members":{<id соединения>: <id игрока>}}
+##     {"k":"start","level":<JSON уровня>,"members":{<id соединения>: <id игрока>},"fog":0..2}
+##       fog — Visibility.Mode, один на всех; туман только на клиентах: снимок всем идёт полным
 ##     {"k":"snap","s":<Sim.to_snapshot()>,"speed":x,"paused":bool[,"end":<id победителя | -1>]}
 ##     {"k":"end","w":<id победителя | -1>}  — дубль итога: проходит, даже если снимок не влез в лимит
 ##   клиент → хост (SendToHost):
@@ -157,7 +158,7 @@ func broadcast(data: Dictionary) -> void:
 
 
 ## Хост начинает партию: настраивает игроков уровня по слотам из assign_slots и рассылает старт.
-func start_match(level: LevelData, slots: Array[Dictionary]) -> void:
+func start_match(level: LevelData, slots: Array[Dictionary], fog: Visibility.Mode = Visibility.Mode.AUTO) -> void:
 	var members: Dictionary = {}
 	for slot: Dictionary in slots:
 		for player: PlayerState in level.players:
@@ -172,10 +173,19 @@ func start_match(level: LevelData, slots: Array[Dictionary]) -> void:
 					if player.is_ai and player.difficulty == PlayerState.Difficulty.HARD else 1.0
 			if not member.is_empty():
 				members[member] = player.id
-	broadcast({"k": "start", "level": LevelIO.to_json(level), "members": members})
+	var data := {"k": "start", "level": LevelIO.to_json(level), "members": members, "fog": int(fog)}
+	broadcast(data)
 	# хост без своего слота (так его использует тест) смотрит за первым игроком
-	_launch(level, {"net_role": "host", "members": members,
+	_launch(level, {"net_role": "host", "members": members, "fog": fog_of(data),
 			"local_player_id": int(members.get(player_id, level.players[0].id))})
+
+
+## Режим тумана из сообщения «старт»; без поля или с негодным значением — «авто».
+static func fog_of(data: Dictionary) -> int:
+	var value: Variant = data.get("fog")
+	if LevelIO.is_int(value) and int(value) >= 0 and int(value) < Visibility.TITLES.size():
+		return int(value)
+	return Visibility.Mode.AUTO
 
 
 func call_hub(target: String, args: Array, on_done: Callable) -> void:
@@ -234,7 +244,7 @@ func _on_host_payload(data: Dictionary) -> void:
 			var members: Dictionary = data["members"]
 			if parsed["ok"] and members.has(player_id):
 				_launch(parsed["level"] as LevelData,
-						{"net_role": "client", "local_player_id": int(members[player_id])})
+						{"net_role": "client", "local_player_id": int(members[player_id]), "fog": fog_of(data)})
 		"snap":
 			if in_match:
 				last_snapshot = data

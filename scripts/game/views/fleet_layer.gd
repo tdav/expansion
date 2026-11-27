@@ -9,6 +9,7 @@ const FONT_SIZE := 20
 const LABEL_MERGE := 150.0  # px: соседние флоты одного перехода подписываются одним числом
 
 var sim: Sim
+var fog: FogOfWar
 var palette: Palette = Palette.new()
 var swarms: Dictionary = {}  # owner -> MultiMeshInstance2D
 var labels: Array[Dictionary] = []  # {"pos","tail": Vector2, "key": Vector3i, "owner","count": int}
@@ -47,6 +48,8 @@ func refresh() -> void:
 	dots_drawn = 0
 	for fleet: FleetState in sim.fleets:
 		if fleet.count <= 0 or fleet.leg + 1 >= fleet.path.size():
+			continue
+		if fog != null and not fog.sees_fleet(fleet):
 			continue
 		# варп мгновенный: флот, на кадр числящийся на этом участке, не рисуется
 		if sim.graph.warps.get(fleet.path[fleet.leg], -1) == fleet.path[fleet.leg + 1]:

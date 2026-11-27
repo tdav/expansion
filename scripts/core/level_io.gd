@@ -5,7 +5,9 @@ class_name LevelIO
 ##  "stars":[{"id","pos":[x,y],"size":"S|M|L|XL","owner","ships",
 ##            ["upgrade":"none|shield|prod","upgrade_level":0..3,"waypoint_target","name",
 ##             "kind":"normal|pulsar|teleport|trap|blocker","pair":id,"phase":с]}],
-##  "lanes":[[a,b]], "anomalies":[{...}], "challenges":{"time_s","max_moves"}}
+##  "lanes":[[a,b]], "anomalies":[{...}], "challenges":{"time_s","max_moves"},
+##  ["clusters":[{"id","stars":[id],"entries":[[a,b]]}]]}
+## Кластеры не пересекаются; входы (1–2) — это все рёбра кластера наружу, варп наружу не ведёт.
 ## Телепорты — только взаимными парами (pair), без обычного ребра между собой; pair есть только у них.
 
 
@@ -64,6 +66,8 @@ static func parse(text: String) -> Dictionary:
 	var stars: Variant = data.get("stars")
 	if not stars is Array or (stars as Array).is_empty():
 		errors.append("в уровне нет звёзд (stars)")
+	elif (stars as Array).size() > Balance.MAX_STARS:
+		errors.append("звёзд больше %d" % Balance.MAX_STARS)
 	else:
 		for s: Variant in stars:
 			if not s is Dictionary or not is_int(s.get("id")) or s["id"] < 0:
@@ -104,6 +108,8 @@ static func parse(text: String) -> Dictionary:
 				paired.append(Vector2i(sid, int(pair)))
 			if not is_number(s.get("phase", 0)):
 				errors.append("звезда %d: phase должно быть числом" % sid)
+			if not is_number(s.get("switch_ready_at", 0)):
+				errors.append("звезда %d: switch_ready_at должно быть числом" % sid)
 			var target: Variant = s.get("waypoint_target", -1)
 			if not is_int(target):
 				errors.append("звезда %d: waypoint_target должен быть целым" % sid)
@@ -146,6 +152,46 @@ static func parse(text: String) -> Dictionary:
 				errors.append("повтор ребра [%d, %d]" % [a, b])
 			lanes.append(lane)
 
+	var clusters: Variant = data.get("clusters", [])
+	if not clusters is Array:
+		errors.append("поле clusters должно быть массивом")
+	else:
+		var cluster_ids: Dictionary = {}
+		var clustered: Dictionary = {}  # id звезды -> занята кластером
+		for c: Variant in clusters:
+			if not c is Dictionary or not is_int(c.get("id")) or not c.get("stars") is Array \
+					or (c["stars"] as Array).is_empty() or not (c["stars"] as Array).all(is_int) \
+					or not c.get("entries") is Array or not (c["entries"] as Array).all(
+						func(e: Variant) -> bool: return is_point(e) and is_int(e[0]) and is_int(e[1])):
+				errors.append("кластер %s: нужен объект с id, stars (id звёзд) и entries (рёбра)" % str(c))
+				continue
+			var cid := int(c["id"])
+			if cluster_ids.has(cid):
+				errors.append("повтор id кластера %d" % cid)
+			cluster_ids[cid] = true
+			var inside := PackedInt32Array()
+			for raw: Variant in c["stars"]:
+				var sid := int(raw)
+				if not star_ids.has(sid):
+					errors.append("кластер %d: нет звезды %d" % [cid, sid])
+				elif clustered.has(sid):
+					errors.append("кластер %d: звезда %d уже в кластере" % [cid, sid])
+				clustered[sid] = true
+				inside.append(sid)
+			var entries: Array[Vector2i] = []
+			for e: Array in c["entries"]:
+				entries.append(Vector2i(mini(int(e[0]), int(e[1])), maxi(int(e[0]), int(e[1]))))
+			entries.sort()
+			var outward := Cluster.boundary(inside, lanes)
+			outward.sort()
+			if entries.size() < 1 or entries.size() > 2:
+				errors.append("кластер %d: входов должно быть 1 или 2" % cid)
+			elif entries != outward:
+				errors.append("кластер %d: входы должны быть всеми его рёбрами наружу (их %d)" % [cid, outward.size()])
+			for sid: int in teleports:
+				if inside.has(sid) and not inside.has(int(teleports[sid])):
+					errors.append("кластер %d: варп телепорта %d ведёт наружу в обход входов" % [cid, sid])
+
 	var anomalies: Variant = data.get("anomalies", [])
 	if not anomalies is Array or not (anomalies as Array).all(func(item: Variant) -> bool: return item is Dictionary):
 		errors.append("поле anomalies должно быть массивом объектов")
@@ -166,6 +212,8 @@ static func parse(text: String) -> Dictionary:
 	for s: Dictionary in stars:
 		level.stars.append(StarState.from_dict(s))
 	level.lanes = lanes
+	for c: Dictionary in clusters:
+		level.clusters.append(Cluster.from_dict(c))
 	level.anomalies.assign(anomalies as Array)
 	for key: String in challenges:
 		level.challenges[key] = int(challenges[key])
@@ -181,7 +229,7 @@ static func load_file(path: String) -> Dictionary:
 
 
 static func to_json(level: LevelData) -> String:
-	return JSON.stringify({
+	var data := {
 		"id": level.id,
 		"name": level.name,
 		"size": [level.size.x, level.size.y],
@@ -191,7 +239,11 @@ static func to_json(level: LevelData) -> String:
 		"lanes": level.lanes.map(func(l: Vector2i) -> Array: return [l.x, l.y]),
 		"anomalies": level.anomalies,
 		"challenges": level.challenges,
-	}, "\t")
+	}
+	# без кластеров поля нет: старые уровни сохраняются как раньше
+	if not level.clusters.is_empty():
+		data["clusters"] = level.clusters.map(func(c: Cluster) -> Dictionary: return c.to_dict())
+	return JSON.stringify(data, "\t")
 
 
 static func save_file(level: LevelData, path: String) -> Error:

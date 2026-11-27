@@ -45,7 +45,8 @@ func _on_star_captured(star_id: int, old_owner: int, new_owner: int) -> void:
 	var star := game.sim.star_by_id(star_id)
 	var lost := old_owner == game.local_player_id
 	var tint := Game.LOSS_COLOR if lost else game.palette.color_of(new_owner)
-	add_child(Burst.new(star.pos, tint, StarView.RADII[star.size], LOSS_SPARKS if lost else CAPTURE_SPARKS))
+	if game.fog == null or game.fog.is_visible(star_id) or lost or new_owner == game.local_player_id:
+		add_child(Burst.new(star.pos, tint, StarView.RADII[star.size], LOSS_SPARKS if lost else CAPTURE_SPARKS))
 	# последняя звезда врага взята нами
 	if new_owner == game.local_player_id and old_owner != 0 and enemy_stars(game.sim, game.local_player_id) == 0:
 		slow_mo.start()

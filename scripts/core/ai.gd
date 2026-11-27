@@ -2,6 +2,7 @@ class_name AI extends RefCounted
 ## Утилитарный ИИ одного игрока (mydocs/tasks.md §B.4 с поправкой на граф маршрутов).
 ## Особые звёзды (дизайн special-stars, §«ИИ»): с пульсара уходит перед импульсом, телепорт-пару
 ## ценит выше, закрытый блокиратор пережидает; ловушки и варп учтены во времени пути.
+## Кластеры: чем ближе к полному владению, тем ценнее его звёзды; на входах своего держит гарнизон.
 ## Раз в тик: атака лучшей достижимой цели -> (Hard) атака с двух звёзд -> апгрейды ->
 ## подкрепление фронта из тыла. Состояние партии не меняет, кроме prod_bonus у Hard.
 
@@ -16,6 +17,11 @@ const LEADER_MULT := 1.5
 const MIN_REINFORCE := 5  # меньше не гоняем: мелкие флоты только засоряют карту
 const JITTER := 0.1  # разброс оценки целей, чтобы одинаковые боты играли по-разному
 const TELEPORT_VALUE := 1.5  # телепорт, второй конец которого свой или рядом
+const CLUSTER_VALUE := 2.0  # прибавка к ценности звезды кластера, умножается на квадрат своей доли
+const CLUSTER_GUARD := 0.4  # доля лимита, гарнизон на входе своего кластера
+## Столько самых полных звёзд за тик ищут цель (и столько же тыловых шлют подкрепление).
+# ponytail: на картах в сотни звёзд остальные ждут следующих тиков; иначе тик занимает сотни мс
+const MAX_SOURCES := 24
 
 var player_id: int
 var difficulty: PlayerState.Difficulty
@@ -78,6 +84,19 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 	var targets: Dictionary = {}  # чужие звёзды рядом с моими: остальные недостижимы
 	var available: Dictionary = {}  # сколько кораблей звезда может отдать сверх резерва
 	var ships: Dictionary = {}  # корабли звезды с учётом уже отданных команд
+	var guarded: Dictionary = {}  # входы кластеров, которые держу целиком
+	var wanted: Dictionary = {}  # id звезды кластера -> множитель ценности
+	for cluster: Cluster in sim.clusters:
+		var mine := 0
+		for id: int in cluster.stars:
+			if (by_id[id] as StarState).owner == player_id:
+				mine += 1
+		if mine == cluster.stars.size():
+			for id: int in cluster.entry_stars():
+				guarded[id] = true
+		var share := float(mine) / cluster.stars.size()
+		for id: int in cluster.stars:
+			wanted[id] = 1.0 + CLUSTER_VALUE * share * share
 	for star: StarState in sim.stars:
 		if star.owner != player_id:
 			continue
@@ -92,6 +111,11 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 		var threat := maxf(float(enemy_in.get(star.id, 0)) / Balance.shield_mult(star) - float(mine_in.get(star.id, 0)), 0.0)
 		# на пульсаре запас не держим: импульс всё равно его срежет
 		var reserve := 0.0 if star.kind == StarState.Kind.PULSAR else float(params["reserve"]) * Balance.cap(star)
+		if guarded.has(star.id):
+			reserve = maxf(reserve, CLUSTER_GUARD * Balance.cap(star))
+			# неполный гарнизон пополняют из тыла, даже если снаружи пока все свои
+			if star.ships < reserve and not fronts.has(star):
+				fronts.append(star)
 		available[star.id] = maxi(floori(star.ships - reserve - threat), 0)
 		ships[star.id] = star.ships
 	own.sort_custom(func(a: StarState, b: StarState) -> bool: return available[a.id] > available[b.id])
@@ -100,8 +124,15 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 	for id: int in targets:
 		noise[id] = 1.0 + rng.randf() * JITTER
 
+	# пути считаются одним обходом на источник; владельцы звёзд внутри тика не меняются
+	var active := own.slice(0, MAX_SOURCES)
+	var reached: Dictionary = {}  # id источника -> длины путей с учётом блокираторов
+	var edges: Dictionary = {}
+	var ignored: Dictionary = {}  # то же без блокираторов: нужно только тем, кому закрыт путь
+	var ignored_edges: Dictionary = {}
+
 	# 1. Атака одной звездой: лучшая по ценности цель, на которую хватает кораблей
-	for source: StarState in own:
+	for source: StarState in active:
 		var best: StarState = null
 		var best_score := 0.0
 		var best_closed := false
@@ -109,23 +140,27 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			var target: StarState = targets[id]
 			# сначала дешёвая оценка без времени полёта (варп бывает короче прямой), потом путь по графу
 			# «уже летит достаточно» (< 1) здесь не судим: за время полёта гарнизон вырастет
-			var need := _need(target, 0.0, bonuses, mine_in, enemy_in)
+			var need := _need(target, 0.0, bonuses, mine_in, enemy_in, sim)
 			if need > available[source.id]:
 				continue
-			var path := sim.path_for(player_id, source.id, id)
-			var closed := path.is_empty()
+			if not reached.has(source.id):
+				reached[source.id] = sim.travel_lengths(player_id, source.id, false, edges)
+			var length: float = (reached[source.id] as Dictionary).get(id, INF)
+			var closed := length == INF
 			if closed:
-				path = sim.path_for(player_id, source.id, id, true)
-			if path.is_empty():
+				if not ignored.has(source.id):
+					ignored[source.id] = sim.travel_lengths(player_id, source.id, true, ignored_edges)
+				length = (ignored[source.id] as Dictionary).get(id, INF)
+			if length == INF:
 				continue
-			var length := sim.path_time(path) * Balance.FLEET_SPEED
-			need = _need(target, length, bonuses, mine_in, enemy_in)
+			need = _need(target, length, bonuses, mine_in, enemy_in, sim)
 			if need < 1 or need > available[source.id]:
 				continue
 			var value: float = Balance.PROD[target.size] / (target.ships * Balance.shield_mult(target) + 10.0)
 			var twin: StarState = by_id.get(target.pair)
 			if twin != null and (twin.owner == player_id or targets.has(twin.id)):
 				value *= TELEPORT_VALUE
+			value *= float(wanted.get(id, 1.0))
 			var score: float = value / (length + 100.0) * float(noise[id])
 			if target.owner != 0:
 				score *= 0.5 + aggression
@@ -152,14 +187,16 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 		var reach: Array[int] = []  # по убыванию запаса
 		var full: Array[int] = []
 		var lengths: Dictionary = {}
-		for source: StarState in own:
+		for source: StarState in active:
 			if available[source.id] < 1:
 				continue
-			var path := sim.path_for(player_id, source.id, id)
-			if path.is_empty():
+			if not reached.has(source.id):
+				reached[source.id] = sim.travel_lengths(player_id, source.id, false, edges)
+			var length: float = (reached[source.id] as Dictionary).get(id, INF)
+			if length == INF:
 				continue
 			reach.append(source.id)
-			lengths[source.id] = sim.path_time(path) * Balance.FLEET_SPEED
+			lengths[source.id] = length
 			if source.ships >= Balance.cap(source):
 				full.append(source.id)
 		var squads: Array[Array] = [full]
@@ -173,7 +210,7 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			for source_id: int in squad:
 				total += int(available[source_id])
 				longest = maxf(longest, lengths[source_id])
-			var need := _need(target, longest, bonuses, mine_in, enemy_in)
+			var need := _need(target, longest, bonuses, mine_in, enemy_in, sim)
 			if need >= 1 and need <= total:
 				for source_id: int in squad:
 					_send(commands, source_id, id, available[source_id], ships, available, mine_in)
@@ -181,6 +218,9 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 
 	# 3. Апгрейды: тыл — производство, фронт под угрозой — щит
 	if params["upgrades"]:
+		var front_ids: Dictionary = {}
+		for star: StarState in fronts:
+			front_ids[star.id] = true
 		for star: StarState in own:
 			var kind := StarState.Upgrade.PROD
 			if fronts.has(star):
@@ -193,6 +233,14 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 					continue
 				kind = StarState.Upgrade.SHIELD
 			if star.upgrade != StarState.Upgrade.NONE and star.upgrade != kind:
+				# переводим только 1-й уровень (вложенное не теряется): щит — в глубоком тылу,
+				# производство — на звезде, к которой уже летят
+				var deep := not front_ids.has(star.id) and not Array(sim.graph.neighbors(star.id)).any(
+						func(id: int) -> bool: return front_ids.has(id))
+				var wanted_here := deep if kind == StarState.Upgrade.PROD else enemy_in.has(star.id)
+				if star.upgrade_level == 1 and wanted_here \
+						and Balance.switch_cooldown_left(star, sim.elapsed) <= 0.0:
+					commands.append({"t": "sw", "p": player_id, "s": star.id})
 				continue
 			var level := star.upgrade_level + 1 if star.upgrade == kind else 1
 			if level >= Balance.UPGRADE_COST.size() or available[star.id] < Balance.UPGRADE_COST[level]:
@@ -203,19 +251,25 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 
 	# 4. Тыл шлёт излишек на ближний и самый слабый фронт; с пульсара перед импульсом уходят
 	# куда угодно к своим. Сами пульсары подкреплений не получают.
+	var helpers := 0
 	for source: StarState in own:
 		var fleeing := Balance.pulsar_time_to_pulse(source, sim.elapsed) < escape
 		if (fronts.has(source) and not fleeing) or available[source.id] < MIN_REINFORCE:
 			continue
+		helpers += 1
+		if helpers > MAX_SOURCES and not fleeing:
+			continue
+		if not reached.has(source.id):
+			reached[source.id] = sim.travel_lengths(player_id, source.id, false, edges)
+		var around: Dictionary = reached[source.id]
 		var best := -1
 		var best_score := 0.0
 		for place: StarState in (own if fleeing else fronts):
 			if place == source or place.kind == StarState.Kind.PULSAR:
 				continue
-			var path := sim.path_for(player_id, source.id, place.id)
-			if path.is_empty():
+			if not around.has(place.id):
 				continue
-			var score := 1.0 / ((sim.path_time(path) * Balance.FLEET_SPEED + 100.0)
+			var score := 1.0 / ((float(around[place.id]) + 100.0)
 					* (float(ships[place.id]) + float(mine_in.get(place.id, 0)) + 10.0))
 			if score > best_score:
 				best = place.id
@@ -227,8 +281,10 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 
 ## Сколько кораблей слать, чтобы взять звезду, пролетев distance px (с ловушками — эффективных);
 ## < 1 — уже летит достаточно.
-func _need(target: StarState, distance: float, bonuses: Dictionary, mine_in: Dictionary, enemy_in: Dictionary) -> int:
-	var produced := Balance.production(target, bonuses.get(target.owner, 1.0)) * distance / Balance.FLEET_SPEED
+func _need(target: StarState, distance: float, bonuses: Dictionary, mine_in: Dictionary, enemy_in: Dictionary,
+		sim: Sim) -> int:
+	var bonus: float = bonuses.get(target.owner, 1.0) * sim.cluster_mult(target)
+	var produced := Balance.production(target, bonus) * distance / Balance.FLEET_SPEED
 	var defenders := maxf(target.ships, minf(target.ships + produced, Balance.cap(target))) + float(enemy_in.get(target.id, 0))
 	var wanted := floori(defenders * Balance.shield_mult(target) * (1.0 + float(params["margin"]))) + 1
 	return wanted - int(mine_in.get(target.id, 0))

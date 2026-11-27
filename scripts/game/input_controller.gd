@@ -42,7 +42,11 @@ func handle(event: InputEvent) -> bool:
 		SettingsService.save()
 		return true
 	if event.is_action_pressed(&"camera_home"):
-		camera.fit()
+		camera.fly_to_fit()
+		return true
+	if event is InputEventMagnifyGesture:
+		var pinch: InputEventMagnifyGesture = event
+		camera.zoom_at(pinch.position, pinch.factor)
 		return true
 	for direction: int in [1, -1]:
 		if event.is_action_pressed(&"zoom_in" if direction > 0 else &"zoom_out"):
@@ -96,7 +100,7 @@ func handle(event: InputEvent) -> bool:
 			if _is_own(hovered):
 				targets = [hovered]
 			for id: int in targets:
-				game.upgrade(id, kind)
+				game.upgrade(id, kind, targets.size() == 1)
 			game.upgrade_menu.close()
 			return true
 
@@ -111,6 +115,11 @@ func handle(event: InputEvent) -> bool:
 		hovered = under
 		if mouse.pressed:
 			game.upgrade_menu.close()
+			# двойной клик по пустому месту — перелёт ко всему открытому
+			if action == &"select" and mouse.double_click and under == -1:
+				camera.fly_to_fit()
+				cancel_drag()
+				return true
 			if action == &"select" and mouse.double_click and _is_own(under):
 				select([under])
 				game.upgrade_menu.open(under)
@@ -163,6 +172,8 @@ func preview_sources() -> Array[int]:
 ## id звезды под точкой мира или -1.
 func star_at(world_pos: Vector2) -> int:
 	for star: StarState in game.sim.stars:
+		if game.fog != null and not game.fog.is_seen(star.id):
+			continue
 		if star.pos.distance_to(world_pos) <= StarView.RADII[star.size] + CLICK_MARGIN:
 			return star.id
 	return -1

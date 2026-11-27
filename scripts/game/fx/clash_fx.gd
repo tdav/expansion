@@ -8,6 +8,7 @@ const SPARKS := 12
 const REACH := 0.4  # разлёт искр относительно вспышки у звезды
 
 var sim: Sim
+var fog: FogOfWar
 var palette: Palette
 var shown: Dictionary = {}  # ключи записей, уже получивших вспышку
 
@@ -22,7 +23,7 @@ func refresh() -> void:
 	for record: Dictionary in sim.recent_clashes:
 		var owners: Array = record["owners"]
 		var key := [record["at"], record["pos"], owners[0], owners[1]]
-		if not shown.has(key):
+		if not shown.has(key) and (fog == null or fog.sees_point(record["pos"])):
 			var burst := Burst.new(record["pos"], palette.color_of(owners[0]), RADIUS, SPARKS)
 			burst.other = palette.color_of(owners[1])
 			burst.life = LIFE

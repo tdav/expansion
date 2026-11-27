@@ -10,13 +10,14 @@ class_name Sim extends RefCounted
 ##   {"t":"wp","p":1,"src":0,"dst":3}                   -> cmd_set_waypoint
 ##   {"t":"wpc","p":1,"src":0}                          -> cmd_clear_waypoint
 ##   {"t":"up","p":1,"s":2,"k":1}                       -> cmd_upgrade (k — StarState.Upgrade)
+##   {"t":"sw","p":1,"s":2}                             -> cmd_switch_upgrade
 ## После JSON все числа в команде — float: приводить через int()/float().
 ## apply_command не проверяет, что отправитель — это игрок p: это дело сетевого слоя.
 ##
 ## Снимок: {"v":1,"t":elapsed,"stars":[StarState.to_dict()],"fleets":[FleetState.to_dict()],
 ##          "players":[PlayerState.to_dict()],"moves":{"1":n},"next_fleet_id":n,"anomalies":[Anomaly.to_dict()],
 ##          "clashes":[{"pos":[x,y],"owners":[a,b],"at":t}],"pulses":[{"star":id,"at":t}]}
-## — clashes, pulses и поля звёзд kind/pair/phase необязательны: в старом снимке их нет
+## — clashes, pulses и поля звёзд kind/pair/phase/switch_ready_at необязательны: в старом снимке их нет
 ## — ключи moves строковые (JSON).
 ## apply_snapshot обновляет звёзды на месте (ссылки на StarState остаются) и не шлёт сигналы;
 ## звёзды берутся из уровня (незнакомые пропускаются), негодный снимок отбрасывается (false).
@@ -31,6 +32,9 @@ var fleets: Array[FleetState] = []
 var players: Array[PlayerState] = []
 var graph: StarGraph = StarGraph.new()
 var anomalies: Array[Anomaly] = []
+## Из уровня; в снимок не входят: владелец бонуса следует из owner звёзд.
+var clusters: Array[Cluster] = []
+var cluster_by_star: Dictionary = {}  # id звезды -> Cluster
 var game_speed: float = 1.0
 var paused: bool = false
 var elapsed: float = 0.0
@@ -58,6 +62,10 @@ static func from_level(level: LevelData) -> Sim:
 	for lane: Vector2i in level.lanes:
 		sim.graph.add_lane(lane.x, lane.y)
 	sim.anomalies = Anomaly.from_level(level)
+	for cluster: Cluster in level.clusters:
+		sim.clusters.append(cluster)
+		for id: int in cluster.stars:
+			sim.cluster_by_star[id] = cluster
 	sim._link_warps()
 	return sim
 
@@ -132,6 +140,20 @@ func cmd_upgrade(player_id: int, star_id: int, kind: StarState.Upgrade) -> bool:
 	return true
 
 
+## Перевод апгрейда на другой тип: бесплатно, сразу, с потерей уровней (становится 1),
+## не чаще раза в Balance.UPGRADE_SWITCH_COOLDOWN.
+func cmd_switch_upgrade(player_id: int, star_id: int) -> bool:
+	var star := _own_star(player_id, star_id)
+	if is_over or star == null or star.upgrade == StarState.Upgrade.NONE or star.upgrade_level < 1:
+		return false
+	if Balance.switch_cooldown_left(star, elapsed) > 0.0:
+		return false
+	star.upgrade = StarState.Upgrade.PROD if star.upgrade == StarState.Upgrade.SHIELD else StarState.Upgrade.SHIELD
+	star.upgrade_level = 1
+	star.switch_ready_at = elapsed + Balance.UPGRADE_SWITCH_COOLDOWN
+	return true
+
+
 ## Команда приходит из сети: любое неверное поле — false без ошибок скрипта.
 func apply_command(cmd: Dictionary) -> bool:
 	var type: Variant = cmd.get("t")
@@ -164,6 +186,9 @@ func apply_command(cmd: Dictionary) -> bool:
 			if int(kind) < 0 or int(kind) >= StarState.UPGRADE_NAMES.size():
 				return false
 			return cmd_upgrade(int(player), int(star_id), int(kind) as StarState.Upgrade)
+		"sw":
+			var star_id: Variant = cmd.get("s")
+			return LevelIO.is_int(star_id) and cmd_switch_upgrade(int(player), int(star_id))
 	return false
 
 
@@ -190,6 +215,54 @@ func path_for(player_id: int, src: int, dst: int, ignore_blockers: bool = false)
 		Callable() if ignore_blockers else open, weight)
 
 
+## Длины самых быстрых путей игрока от src до всех достижимых звёзд: id -> эффективные px
+## (то же, что path_time(path_for(...)) * FLEET_SPEED, но одним обходом на источник — для ИИ).
+## edges — кеш рёбер на время, пока не меняются владельцы звёзд и игровое время; сначала пустой,
+## для другого игрока или другого ignore_blockers нужен свой.
+func travel_lengths(player_id: int, src: int, ignore_blockers: bool, edges: Dictionary) -> Dictionary:
+	var lengths: Dictionary = {src: 0.0}
+	var queue: Array[int] = [src]
+	var queued: Dictionary = {src: true}
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		queued.erase(current)
+		var links: Array = edges.get(current, [])
+		if links.is_empty():
+			var from := star_by_id(current)
+			var ids := PackedInt32Array()
+			var costs := PackedFloat64Array()
+			var through := PackedByteArray()  # 1 — через соседа можно лететь дальше
+			for next: int in graph.neighbors(current):
+				var to := star_by_id(next)
+				if ignore_blockers or (Balance.blocker_open(from, elapsed) and Balance.blocker_open(to, elapsed)):
+					ids.append(next)
+					costs.append(from.pos.distance_to(to.pos) / Balance.lane_speed_mult(from, to))
+					through.append(1 if to.owner == player_id else 0)
+			var warp: int = graph.warps.get(current, -1)
+			# варп проходим, только если оба конца свои
+			if warp != -1 and from.owner == player_id and star_by_id(warp).owner == player_id:
+				ids.append(warp)
+				costs.append(0.0)
+				through.append(1)
+			links = [ids, costs, through]
+			edges[current] = links
+		var base: float = lengths[current]
+		var targets: PackedInt32Array = links[0]
+		var weights: PackedFloat64Array = links[1]
+		var passable: PackedByteArray = links[2]
+		for i: int in targets.size():
+			var next := targets[i]
+			var length := base + weights[i]
+			if length < float(lengths.get(next, INF)):
+				lengths[next] = length
+				if passable[i] == 1 and not queued.has(next):
+					queued[next] = true
+					queue.append(next)
+	return lengths
+
+
 ## Игровое время полёта по пути: с учётом ловушек; варп мгновенный.
 func path_time(path: PackedInt32Array) -> float:
 	var time := 0.0
@@ -212,10 +285,32 @@ func lane_open(a: int, b: int) -> bool:
 
 ## null, если звезды нет.
 func star_by_id(id: int) -> StarState:
+	# обычно id совпадает с номером в списке (так нумерует генератор): без обхода всех звёзд
+	if id >= 0 and id < stars.size() and stars[id].id == id:
+		return stars[id]
 	for star: StarState in stars:
 		if star.id == id:
 			return star
 	return null
+
+
+## Игрок, владеющий всеми звёздами кластера; 0, если такого нет.
+func cluster_owner(cluster: Cluster) -> int:
+	var found := 0
+	for id: int in cluster.stars:
+		var star := star_by_id(id)
+		if star.owner == 0 or (found != 0 and star.owner != found):
+			return 0
+		found = star.owner
+	return found
+
+
+## Множитель производства звезды от кластера: бонус действует, пока владелец держит его целиком.
+func cluster_mult(star: StarState) -> float:
+	var cluster: Cluster = cluster_by_star.get(star.id)
+	if cluster == null or cluster_owner(cluster) == 0:
+		return 1.0
+	return 1.0 + Balance.CLUSTER_PROD_BONUS
 
 
 func moves_of(player_id: int) -> int:
@@ -302,7 +397,8 @@ func apply_snapshot(s: Dictionary) -> bool:
 			and (s["stars"] as Array).all(func(d: Dictionary) -> bool:
 				var kind: Variant = d.get("kind", "normal")
 				return kind is String and StarState.KIND_NAMES.has(kind) \
-						and whole.call(d.get("pair", -1)) and number.call(d.get("phase", 0)))):
+						and whole.call(d.get("pair", -1)) and number.call(d.get("phase", 0)) \
+						and number.call(d.get("switch_ready_at", 0)))):
 		return false
 	elapsed = float(s["t"])
 	for d: Dictionary in s["stars"]:
@@ -310,7 +406,8 @@ func apply_snapshot(s: Dictionary) -> bool:
 		var star := star_by_id(fresh.id)
 		if star == null:
 			continue
-		for key: String in ["pos", "size", "owner", "ships", "upgrade", "upgrade_level", "waypoint_target", "name"]:
+		for key: String in ["pos", "size", "owner", "ships", "upgrade", "upgrade_level", "waypoint_target", "name",
+				"switch_ready_at"]:
 			star.set(key, fresh.get(key))
 		for key: String in ["kind", "pair", "phase"]:
 			if d.has(key):
@@ -372,6 +469,7 @@ func _produce(star: StarState, dt: float) -> void:
 	for player: PlayerState in players:
 		if player.id == star.owner:
 			bonus = player.prod_bonus
+	bonus *= cluster_mult(star)
 	var before := floori(star.ships)
 	star.ships = minf(star.ships + Balance.production(star, bonus) * dt, cap)
 	var fresh := floori(star.ships) - before

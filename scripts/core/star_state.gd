@@ -16,6 +16,7 @@ var owner: int = 0  # 0 = нейтрал, 1..4
 var ships: float = 0.0
 var upgrade: Upgrade = Upgrade.NONE
 var upgrade_level: int = 0
+var switch_ready_at: float = 0.0  # игровое время, с которого апгрейд снова можно перевести
 var waypoint_target: int = -1
 var name: String = ""
 var kind: Kind = Kind.NORMAL
@@ -24,7 +25,7 @@ var phase: float = 0.0  # сдвиг цикла пульсара и блокир
 
 
 func to_dict() -> Dictionary:
-	return {
+	var data := {
 		"id": id,
 		"pos": [pos.x, pos.y],
 		"size": SIZE_NAMES[size],
@@ -38,6 +39,10 @@ func to_dict() -> Dictionary:
 		"pair": pair,
 		"phase": phase,
 	}
+	# пока апгрейд не переводили, поля нет: файлы уровней остаются прежними
+	if switch_ready_at > 0.0:
+		data["switch_ready_at"] = switch_ready_at
+	return data
 
 
 ## Типы не проверяет: недоверенные данные сначала проходят LevelIO.
@@ -51,6 +56,7 @@ static func from_dict(d: Dictionary) -> StarState:
 	s.ships = float(d.get("ships", 0))
 	s.upgrade = maxi(UPGRADE_NAMES.find(d.get("upgrade", "none")), 0) as Upgrade
 	s.upgrade_level = int(d.get("upgrade_level", 0))
+	s.switch_ready_at = float(d.get("switch_ready_at", 0))
 	s.waypoint_target = int(d.get("waypoint_target", -1))
 	s.name = d.get("name", "")
 	s.kind = maxi(KIND_NAMES.find(d.get("kind", "normal")), 0) as Kind

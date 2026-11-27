@@ -449,3 +449,65 @@ func test_random_battle_has_special_stars_option() -> void:
 	option.select(MapGen.Specials.MANY)
 	option.item_selected.emit(MapGen.Specials.MANY)
 	assert_eq(_specials(preview.level).size(), 4)
+
+
+# --- большие карты (до Balance.MAX_STARS) ---
+
+func test_200_stars_connected_and_fair() -> void:
+	for player_count: int in range(2, Balance.MAX_PLAYERS + 1):
+		for map_seed: int in range(1, 6):
+			var p := _params(map_seed, Balance.MAX_STARS, player_count)
+			p.map_size = MapGen.SIZES[MapGen.size_for(Balance.MAX_STARS)]
+			var level := MapGen.generate(p)
+			var message := "seed %d, игроков %d" % [map_seed, player_count]
+			assert_eq(level.stars.size(), Balance.MAX_STARS, message)
+			var graph := StarGraph.new()
+			for lane: Vector2i in level.lanes:
+				graph.add_lane(lane.x, lane.y)
+			assert_true(graph.is_connected_graph(PackedInt32Array(range(level.stars.size()))), message)
+			assert_lte(MapGen.fairness(level), MapGen.FAIRNESS_TARGET + 0.0001, message)
+			var closest := INF
+			for a: StarState in level.stars:
+				for b: StarState in level.stars:
+					if a.id < b.id:
+						closest = minf(closest, a.pos.distance_to(b.pos))
+			assert_gte(closest, MapGen.MIN_DISTANCE, message)
+			assert_eq(LevelIO.parse(LevelIO.to_json(level))["errors"], PackedStringArray(), message)
+
+
+func test_size_for_grows_with_star_count() -> void:
+	assert_eq(MapGen.size_for(20), 0)
+	assert_eq(MapGen.size_for(Balance.MAX_STARS), MapGen.SIZES.size() - 1)
+	assert_lte(MapGen.size_for(60), MapGen.size_for(120))
+
+
+func test_star_count_is_capped() -> void:
+	var p := _params(1, Balance.MAX_STARS + 50)
+	p.map_size = Vector2i(7680, 4320)
+	assert_eq(MapGen.generate(p).stars.size(), Balance.MAX_STARS)
+
+
+func test_level_with_too_many_stars_is_rejected() -> void:
+	var stars: Array = range(Balance.MAX_STARS + 1).map(func(i: int) -> Dictionary:
+		return {"id": i, "pos": [i * 10, 0], "size": "S"})
+	assert_false(LevelIO.parse(JSON.stringify({"players": [{"id": 1}], "stars": stars}))["ok"])
+
+
+func test_travel_lengths_match_sim_paths() -> void:
+	var p := _special_params(3, MapGen.Specials.MANY, 40)
+	var sim := Sim.from_level(MapGen.generate(p))
+	for star: StarState in sim.stars:
+		star.owner = 1 if star.id % 3 != 0 else 2
+	sim.elapsed = 17.0
+	for ignore: bool in [false, true]:
+		var edges: Dictionary = {}
+		for src: StarState in sim.stars:
+			if src.owner != 1:
+				continue
+			var lengths := sim.travel_lengths(1, src.id, ignore, edges)
+			for dst: StarState in sim.stars:
+				var path := sim.path_for(1, src.id, dst.id, ignore)
+				var message := "%d -> %d, без блокираторов %s" % [src.id, dst.id, ignore]
+				assert_eq(lengths.has(dst.id), not path.is_empty(), message)
+				if not path.is_empty():
+					assert_almost_eq(float(lengths.get(dst.id, -1.0)), sim.path_time(path) * Balance.FLEET_SPEED, 0.01, message)

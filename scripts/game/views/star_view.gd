@@ -9,6 +9,14 @@ const FLASH_TIME := 0.3
 const FLASH_MIX := 0.75  # сквозь вспышку виден переход к цвету нового владельца
 const BLINK_TIME := 0.6  # три мигания числа при отказе
 const HOVER_TIME := 0.12
+## Упрощённый вид: на карте больше LOD_STARS звёзд при зуме меньше LOD_ZOOM детали всё равно
+## не разглядеть, а полный вид сотен звёзд не укладывается в кадр.
+const LOD_STARS := 100
+const LOD_ZOOM := 0.6
+const LOD_SIZE := 128  # px текстуры упрощённой звезды
+const LOD_EDGE := 0.82  # доля половины текстуры, где проходит обод; дальше — мягкий ореол
+
+static var lod_texture: ImageTexture
 
 var star: StarState
 var palette: Palette
@@ -29,6 +37,10 @@ var old_color: Color = Color.WHITE
 var shift_left: float = 0.0  # остаток перехода цвета после смены владельца
 var glow: MeshInstance2D = MeshInstance2D.new()
 var glow_material: ShaderMaterial = ShaderMaterial.new()
+var simple: bool = false  # упрощённый вид, задаёт Game по зуму
+var fogged: bool = false  # в тумане: звезду видели раньше, а сейчас нет
+var known_owner: int = 0  # владелец, каким его видели; действует только при fogged
+var shown: Array = []  # то, что уже нарисовано: без изменений перерисовывать нечего
 
 
 func _init() -> void:
@@ -40,6 +52,10 @@ func _init() -> void:
 	set_process(false)
 
 
+func _enter_tree() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
 func bind(star_state: StarState, view_palette: Palette) -> void:
 	star = star_state
 	palette = view_palette
@@ -49,26 +65,40 @@ func bind(star_state: StarState, view_palette: Palette) -> void:
 func refresh() -> void:
 	if star == null:
 		return
+	var state: Array = [star.pos, star.size, star.owner, floori(star.ships), star.upgrade, star.upgrade_level,
+			star.kind, skin, selected, hovered, flash_left, shift_left, simple, fogged]
+	if fogged:
+		# что происходит на звезде сейчас, не видно: изменения не должны её перерисовывать
+		state = [star.pos, star.size, known_owner, star.kind, skin, selected, hovered, flash_left, shift_left, simple, fogged]
+	if state == shown:
+		return
+	shown = state
+	glow.visible = not simple
 	position = star.pos
 	var radius := RADII[star.size]
 	(glow.mesh as QuadMesh).size = Vector2.ONE * radius * GLOW_SCALE * 2.0
-	if shown_owner != star.owner:
+	if shown_owner != owner_shown():
 		if shown_owner != -1:
 			old_color = palette.color_of(shown_owner)
 			shift_left = FLASH_TIME
 			set_process(true)
-		shown_owner = star.owner
+		shown_owner = owner_shown()
 	var flash_mix := flash_left / FLASH_TIME
 	glow_material.set_shader_parameter("glow_color", body_color())
-	var base := 0.45 if star.owner == 0 else 1.0
+	var base := 0.45 if owner_shown() == 0 else 1.0
 	glow_material.set_shader_parameter("intensity", base + flash_mix * 1.2 + (0.6 if hovered else (0.35 if selected else 0.0)))
 	glow_material.set_shader_parameter("body_ratio", 1.0 / GLOW_SCALE)
 	queue_redraw()
 
 
+## Владелец на экране: в тумане — последний известный.
+func owner_shown() -> int:
+	return known_owner if fogged else star.owner
+
+
 ## Цвет владельца с учётом перехода после захвата и вспышки.
 func body_color() -> Color:
-	return palette.color_of(star.owner).lerp(old_color, shift_left / FLASH_TIME) \
+	return palette.color_of(owner_shown()).lerp(old_color, shift_left / FLASH_TIME) \
 			.lerp(flash_color, flash_left / FLASH_TIME * FLASH_MIX)
 
 
@@ -121,9 +151,14 @@ func _draw() -> void:
 	var radius := RADII[star.size]
 	var color := body_color()
 	var style := Skins.params(skin)
+	if simple:
+		# один общий квад на все звёзды: рендер объединяет их в считаные вызовы отрисовки
+		var half := radius * 1.15 / LOD_EDGE
+		draw_texture_rect(_lod(), Rect2(-half, -half, half * 2.0, half * 2.0), false, color.lightened(0.15))
+		style = {}
 
 	# Внешний контур и внутренняя фигура. Только сплошные линии.
-	for layer: int in 2:
+	for layer: int in (0 if simple else 2):
 		var sides: int = style["sides" if layer == 0 else "inner_sides"]
 		var spike: float = style["spike"] if layer == 0 else 1.0
 		var size: float = radius if layer == 0 else radius * float(style["inner"])
@@ -141,11 +176,12 @@ func _draw() -> void:
 			draw_polyline(points, color.lightened(0.25), 2.5, true)
 		else:
 			draw_polyline(points, Color(color, 0.45), 1.5, true)
-	if style["dot"]:
+	if style.get("dot", false):
 		draw_circle(Vector2(0.0, -radius * 0.45), radius * 0.09, color.lightened(0.6), true, -1.0, true)
 
 	# Щит: сплошные шестиугольные рамки по уровню.
-	if star.upgrade == StarState.Upgrade.SHIELD:
+	var upgrade := StarState.Upgrade.NONE if fogged else star.upgrade  # апгрейд в тумане скрыт
+	if upgrade == StarState.Upgrade.SHIELD:
 		for level: int in star.upgrade_level:
 			var frame := PackedVector2Array()
 			for i: int in 7:
@@ -153,20 +189,20 @@ func _draw() -> void:
 			draw_polyline(frame, Color(color.lightened(0.5), 0.85), 2.0, true)
 
 	# Производство: шевроны «вверх» над звездой по уровню.
-	if star.upgrade == StarState.Upgrade.PROD:
+	if upgrade == StarState.Upgrade.PROD:
 		for level: int in star.upgrade_level:
 			var top := Vector2(0.0, -radius - 15.0 - level * 8.0)
 			draw_polyline(PackedVector2Array([top + Vector2(-9.0, 6.0), top, top + Vector2(9.0, 6.0)]),
 					color.lightened(0.5), 2.5, true)
 
 	# Высший уровень апгрейда: узлы на внешней рамке щита или залитая «корона» над шевронами.
-	if star.upgrade_level >= Balance.UPGRADE_COST.size() - 1:
+	if upgrade != StarState.Upgrade.NONE and star.upgrade_level >= Balance.UPGRADE_COST.size() - 1:
 		var bright := color.lightened(0.7)
-		if star.upgrade == StarState.Upgrade.SHIELD:
+		if upgrade == StarState.Upgrade.SHIELD:
 			var reach := radius + 11.0 + (star.upgrade_level - 1) * 7.0
 			for i: int in 6:
 				draw_circle(Vector2.from_angle(TAU * i / 6.0) * reach, 4.0, bright, true, -1.0, true)
-		elif star.upgrade == StarState.Upgrade.PROD:
+		elif upgrade == StarState.Upgrade.PROD:
 			var top := Vector2(0.0, -radius - 21.0 - (star.upgrade_level - 1) * 8.0)
 			draw_colored_polygon(PackedVector2Array([top + Vector2(-8.0, 3.0), top + Vector2(0.0, -8.0),
 					top + Vector2(8.0, 3.0)]), bright)
@@ -193,13 +229,32 @@ func _draw() -> void:
 		var spread := 1.0 - flash_left / FLASH_TIME
 		draw_circle(Vector2.ZERO, radius * (1.0 + spread * 1.2), Color(flash_color, 1.0 - spread), false, 3.0, true)
 
-	var text := str(floori(star.ships))
-	var font_size := int(radius * 0.62)
+	var text := "?" if fogged else str(floori(star.ships))
+	var font_size := int(radius * (0.95 if simple else 0.62))
 	var text_size := palette.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 	var baseline := Vector2(-text_size.x / 2.0, font_size * 0.36)
-	draw_string_outline(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, 6, BODY_COLOR)
+	if not simple:
+		draw_string_outline(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, 6, BODY_COLOR)
 	var red := blink_left > 0.0 and int((BLINK_TIME - blink_left) / (BLINK_TIME / 6.0)) % 2 == 0
 	draw_string(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
 			Game.LOSS_COLOR if red else Color.WHITE)
 	if palette.colorblind:
-		palette.draw_mark(self, star.owner, Vector2(0.0, radius * 0.52), radius * 0.15)
+		palette.draw_mark(self, owner_shown(), Vector2(0.0, radius * 0.52), radius * 0.15)
+
+
+## Белый обод, тёмная середина и ореол; цвет владельца даёт modulate.
+static func _lod() -> ImageTexture:
+	if lod_texture == null:
+		var image := Image.create_empty(LOD_SIZE, LOD_SIZE, false, Image.FORMAT_RGBA8)
+		for y: int in LOD_SIZE:
+			for x: int in LOD_SIZE:
+				var far := Vector2(x + 0.5, y + 0.5).distance_to(Vector2.ONE * LOD_SIZE / 2.0) / (LOD_SIZE / 2.0)
+				var pixel := Color(0.22, 0.22, 0.24, 0.96)
+				if far > LOD_EDGE:
+					pixel = Color(1.0, 1.0, 1.0, 0.35 * clampf((1.0 - far) / (1.0 - LOD_EDGE), 0.0, 1.0))
+				elif far > LOD_EDGE - 0.16:
+					pixel = Color.WHITE
+				image.set_pixel(x, y, pixel)
+		image.generate_mipmaps()
+		lod_texture = ImageTexture.create_from_image(image)
+	return lod_texture
