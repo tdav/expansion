@@ -1,8 +1,8 @@
 {
 	"anomalies": [],
 	"challenges": {
-		"max_moves": 396,
-		"time_s": 193
+		"max_moves": 360,
+		"time_s": 181
 	},
 	"id": "c14",
 	"lanes": [

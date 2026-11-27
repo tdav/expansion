@@ -167,18 +167,18 @@ func tooltip_text_for(star: StarState) -> String:
 			else "Звезда %s" % StarState.SIZE_NAMES[star.size]]
 	match star.kind:
 		StarState.Kind.PULSAR:
-			lines.append("Пульсар: импульс через %d с" % ceili(Balance.pulsar_time_to_pulse(star, sim.elapsed)))
+			lines.append("Пульсар: импульс через %d с" % ceili(Balance.pulsar_time_to_pulse(star, sim.view_time())))
 			lines.append("Бьёт всех рядом: −%d%% кораблей" % roundi(Balance.PULSAR_LOSS * 100.0))
 		StarState.Kind.TELEPORT:
 			lines.append("Телепорт")
 			lines.append("Мгновенный проход к паре, если обе ваши")
 		StarState.Kind.TRAP:
 			lines.append("Ловушка")
-			lines.append("Корабли на её маршрутах летят вдвое медленнее")
+			lines.append("Корабли на её маршрутах летят медленнее в %.1f раза" % (1.0 / Balance.TRAP_SPEED_MULT))
 		StarState.Kind.BLOCKER:
-			var open := Balance.blocker_open(star, sim.elapsed)
+			var open := Balance.blocker_open(star, sim.view_time())
 			lines.append("Блокиратор: %s через %d с" % ["открыт, закроется" if open else "закрыт, откроется",
-					ceili(SpecialStarView.blocker_time_to_change(star, sim.elapsed))])
+					ceili(Balance.blocker_time_to_change(star, sim.view_time()))])
 			lines.append("Пока закрыт, по его маршрутам не отправить")
 	var kinds: Array[String] = ["нет", "щит", "производство"]
 	var upgrade := kinds[star.upgrade] + (" %d" % star.upgrade_level if star.upgrade_level > 0 else "")

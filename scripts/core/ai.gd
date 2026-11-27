@@ -16,7 +16,6 @@ const LEADER_MULT := 1.5
 const MIN_REINFORCE := 5  # меньше не гоняем: мелкие флоты только засоряют карту
 const JITTER := 0.1  # разброс оценки целей, чтобы одинаковые боты играли по-разному
 const TELEPORT_VALUE := 1.5  # телепорт, второй конец которого свой или рядом
-const PULSAR_ESCAPE := 3.0  # с до импульса, когда излишек уводят с пульсара
 
 var player_id: int
 var difficulty: PlayerState.Difficulty
@@ -49,6 +48,8 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 	if timer < tick or sim.is_over:
 		return commands
 	timer = fmod(timer, tick)
+	# с до импульса, когда излишек уводят с пульсара: выйти из радиуса даже по ребру ловушки плюс тик раздумий
+	var escape := Balance.PULSAR_RADIUS / (Balance.FLEET_SPEED * Balance.TRAP_SPEED_MULT) + tick
 
 	var by_id: Dictionary = {}
 	var strength: Dictionary = {}  # id врага -> корабли на звёздах
@@ -138,7 +139,7 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 			continue
 		if not best_closed:
 			_send(commands, source.id, best.id, available[source.id], ships, available, mine_in)
-		elif Balance.pulsar_time_to_pulse(source, sim.elapsed) >= PULSAR_ESCAPE:
+		elif Balance.pulsar_time_to_pulse(source, sim.elapsed) >= escape:
 			# лучшая цель за закрытым блокиратором: копим и ждём, а не размениваемся на другую
 			# ponytail: три и более блокиратора подряд могут не открываться одновременно никогда;
 			# понадобится срок ожидания, если такие карты появятся
@@ -203,7 +204,7 @@ func think(sim: Sim, dt: float) -> Array[Dictionary]:
 	# 4. Тыл шлёт излишек на ближний и самый слабый фронт; с пульсара перед импульсом уходят
 	# куда угодно к своим. Сами пульсары подкреплений не получают.
 	for source: StarState in own:
-		var fleeing := Balance.pulsar_time_to_pulse(source, sim.elapsed) < PULSAR_ESCAPE
+		var fleeing := Balance.pulsar_time_to_pulse(source, sim.elapsed) < escape
 		if (fronts.has(source) and not fleeing) or available[source.id] < MIN_REINFORCE:
 			continue
 		var best := -1

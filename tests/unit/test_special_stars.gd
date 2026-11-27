@@ -275,8 +275,9 @@ func test_pulsar_hits_owner_and_nearby_fleets_only() -> void:
 	sim.step(Balance.FIXED_DT)
 	assert_eq(sim.stars[0].ships, 35.0)
 	assert_eq(sim.stars[1].ships, 50.0)
-	assert_eq(out.count, 14)
-	assert_eq(back.count, 7)
+	# сумма 30 -> потеря 9, снимаются с крупного
+	assert_eq(out.count, 11)
+	assert_eq(back.count, 10)
 	assert_eq(far.count, 30)
 	assert_eq(other.count, 40)
 
@@ -292,6 +293,57 @@ func test_pulsar_loss_floor_and_remove_empty() -> void:
 	assert_eq(sim.fleets.size(), 1)
 	assert_same(sim.fleets[0], one)
 	assert_eq(one.count, 1)
+
+
+func _pulse_now(sim: Sim) -> void:
+	sim.elapsed = Balance.PULSAR_PERIOD - Balance.FIXED_DT / 2.0
+	sim.step(Balance.FIXED_DT)
+
+
+func _counts(sim: Sim) -> Array:
+	return sim.fleets.map(func(f: FleetState) -> Array: return [f.id, f.count])
+
+
+func test_pulsar_stream_of_single_ships_loses_by_sum() -> void:
+	var sim := _chain([PULSAR, N])
+	for i: int in 10:
+		_fleet(sim, 1, 1, [0, 1], 10.0 + i)
+	_pulse_now(sim)
+	assert_eq(sim.fleets.size(), 7)
+	assert_eq(sim.fleets[0].id, 3, "при равенстве гибнут младшие id")
+
+
+func test_pulsar_single_fleet_loses_share() -> void:
+	var sim := _chain([PULSAR, N])
+	var fleet := _fleet(sim, 1, 10, [0, 1], 10.0)
+	_pulse_now(sim)
+	assert_eq(fleet.count, 7)
+
+
+func test_pulsar_equal_fleets_deterministic() -> void:
+	var results: Array = []
+	for attempt: int in 2:
+		var sim := _chain([PULSAR, N])
+		for i: int in 3:
+			_fleet(sim, 1, 4, [0, 1], 10.0)
+		_pulse_now(sim)
+		results.append(_counts(sim))
+	assert_eq(results[0], [[0, 3], [1, 3], [2, 3]])
+	assert_eq(results[1], results[0])
+
+
+# --- маршрут и ловушка ---
+
+# 0 — 1(ловушка) — 2(враг) по прямой через 200 px: 8.9 с; обход через 3 длиной 447 px: 5 с
+func test_path_detours_trap_when_faster() -> void:
+	var sim := _sim([[1, N, Vector2(0, 0)], [1, TRAP, Vector2(200, 0)], [2, N, Vector2(400, 0)],
+			[1, N, Vector2(200, 100)]], [[0, 1], [1, 2], [0, 3], [3, 2]])
+	assert_eq(sim.path_for(1, 0, 2), PackedInt32Array([0, 3, 2]))
+
+
+func test_path_goes_through_trap_when_only_way() -> void:
+	var sim := _chain([N, TRAP, N])
+	assert_eq(sim.path_for(1, 0, 2), PackedInt32Array([0, 1, 2]))
 
 
 # --- снимок ---

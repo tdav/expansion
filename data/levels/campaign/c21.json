@@ -12,8 +12,8 @@
 		}
 	],
 	"challenges": {
-		"max_moves": 800,
-		"time_s": 231
+		"max_moves": 805,
+		"time_s": 225
 	},
 	"id": "c21",
 	"lanes": [
@@ -229,7 +229,7 @@
 				1677.0,
 				111.0
 			],
-			"ships": 60.0,
+			"ships": 70.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -246,7 +246,7 @@
 				114.0,
 				155.0
 			],
-			"ships": 30.0,
+			"ships": 25.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,
@@ -518,7 +518,7 @@
 				134.0,
 				781.0
 			],
-			"ships": 30.0,
+			"ships": 25.0,
 			"size": "L",
 			"upgrade": "none",
 			"upgrade_level": 0,

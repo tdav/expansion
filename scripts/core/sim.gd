@@ -34,6 +34,8 @@ var anomalies: Array[Anomaly] = []
 var game_speed: float = 1.0
 var paused: bool = false
 var elapsed: float = 0.0
+## Только для вида: игровое время, прошедшее у сетевого клиента после снимка. Правила его не читают.
+var view_ahead: float = 0.0
 
 var is_over: bool = false
 var moves: Dictionary = {}  # id игрока -> число ходов
@@ -165,7 +167,7 @@ func apply_command(cmd: Dictionary) -> bool:
 	return false
 
 
-## Кратчайший путь через звёзды игрока; пустой, если пути (или звезды) нет.
+## Самый быстрый путь через звёзды игрока (с учётом ловушек и варпа); пустой, если пути (или звезды) нет.
 ## Рёбра, закрытые сейчас блокираторами, непроходимы, если не ignore_blockers.
 func path_for(player_id: int, src: int, dst: int, ignore_blockers: bool = false) -> PackedInt32Array:
 	var positions: Dictionary = {}
@@ -177,9 +179,15 @@ func path_for(player_id: int, src: int, dst: int, ignore_blockers: bool = false)
 		return PackedInt32Array()
 	var open := func(a: int, b: int) -> bool:
 		return Balance.blocker_open(by_id[a], elapsed) and Balance.blocker_open(by_id[b], elapsed)
+	# вес ребра — время полёта в пикселях обычной скорости; без ловушек это длина, и лишний
+	# вызов на каждое ребро не нужен (ИИ ищет пути постоянно)
+	var weight := Callable()
+	if stars.any(func(s: StarState) -> bool: return s.kind == StarState.Kind.TRAP):
+		weight = func(a: int, b: int) -> float:
+			return (positions[a] as Vector2).distance_to(positions[b]) / Balance.lane_speed_mult(by_id[a], by_id[b])
 	return graph.shortest_path(src, dst, positions,
 		func(id: int) -> bool: return (by_id[id] as StarState).owner == player_id,
-		Callable() if ignore_blockers else open)
+		Callable() if ignore_blockers else open, weight)
 
 
 ## Игровое время полёта по пути: с учётом ловушек; варп мгновенный.
@@ -190,6 +198,11 @@ func path_time(path: PackedInt32Array) -> float:
 		var b := star_by_id(path[i])
 		time += _leg_length(a, b) / (Balance.FLEET_SPEED * Balance.lane_speed_mult(a, b))
 	return time
+
+
+## Время для таймеров на экране: между снимками у клиента оно идёт плавно.
+func view_time() -> float:
+	return elapsed + view_ahead
 
 
 ## false, пока хотя бы один из концов — закрытый блокиратор.
@@ -283,7 +296,8 @@ func apply_snapshot(s: Dictionary) -> bool:
 			and rows.call(s.get("players"), {"id": whole, "color": html, "ai": flag, "difficulty": text,
 				"aggression": number, "remote": flag, "prod_bonus": number}) \
 			and rows.call(s.get("anomalies", []), {"pos": point, "lane": point, "spawn_at": number,
-				"duration": number, "amount": whole, "taken_by": whole}) 				and rows.call(s.get("clashes", []), {"pos": point, "owners": pair, "at": number}) \
+				"duration": number, "amount": whole, "taken_by": whole}) \
+				and rows.call(s.get("clashes", []), {"pos": point, "owners": pair, "at": number}) \
 			and rows.call(s.get("pulses", []), {"star": whole, "at": number}) \
 			and (s["stars"] as Array).all(func(d: Dictionary) -> bool:
 				var kind: Variant = d.get("kind", "normal")
@@ -442,9 +456,11 @@ func _link_warps() -> void:
 
 
 ## Импульс бьёт всех: гарнизон пульсара и флоты на его рёбрах не дальше PULSAR_RADIUS.
+## Потеря флотов считается от суммы кораблей владельца под импульсом: дробление на мелкие флоты не спасает.
 func _pulse(star: StarState) -> void:
 	star.ships -= floorf(star.ships * Balance.PULSAR_LOSS)
-	for fleet: FleetState in fleets.duplicate():
+	var hit: Dictionary = {}  # владелец -> Array его флотов под импульсом
+	for fleet: FleetState in fleets:
 		var a := star_by_id(fleet.path[fleet.leg])
 		var b := star_by_id(fleet.path[fleet.leg + 1])
 		var length := _leg_length(a, b)
@@ -453,9 +469,25 @@ func _pulse(star: StarState) -> void:
 		var at := a.pos.lerp(b.pos, clampf(fleet.progress / length, 0.0, 1.0))
 		if at.distance_to(star.pos) > Balance.PULSAR_RADIUS:
 			continue
-		fleet.count -= floori(fleet.count * Balance.PULSAR_LOSS)
-		if fleet.count <= 0:
-			fleets.erase(fleet)
+		if not hit.has(fleet.owner):
+			hit[fleet.owner] = []
+		(hit[fleet.owner] as Array).append(fleet)
+	for owner: int in hit:
+		var list: Array = hit[owner]
+		var total := 0
+		for fleet: FleetState in list:
+			total += fleet.count
+		# по одному кораблю с самого крупного флота, при равенстве — с меньшим id
+		# ponytail: O(потери * флоты) раз в период; сортировка по уровням — если импульс станет заметен в профиле
+		for i: int in floori(total * Balance.PULSAR_LOSS):
+			var biggest: FleetState = list[0]
+			for fleet: FleetState in list:
+				if fleet.count > biggest.count or (fleet.count == biggest.count and fleet.id < biggest.id):
+					biggest = fleet
+			biggest.count -= 1
+		for fleet: FleetState in list:
+			if fleet.count <= 0:
+				fleets.erase(fleet)
 	recent_pulses.append({"star": star.id, "at": elapsed})
 
 
