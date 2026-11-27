@@ -174,7 +174,8 @@ func tooltip_text_for(star: StarState) -> String:
 			lines.append("Мгновенный проход к паре, если обе ваши")
 		StarState.Kind.TRAP:
 			lines.append("Ловушка")
-			lines.append("Корабли на её маршрутах летят медленнее в %.1f раза" % (1.0 / Balance.TRAP_SPEED_MULT))
+			var slow := str(snappedf(1.0 / Balance.TRAP_SPEED_MULT, 0.1)).trim_suffix(".0")
+			lines.append("Корабли на её маршрутах летят медленнее в %s раза" % slow)
 		StarState.Kind.BLOCKER:
 			var open := Balance.blocker_open(star, sim.view_time())
 			lines.append("Блокиратор: %s через %d с" % ["открыт, закроется" if open else "закрыт, откроется",
