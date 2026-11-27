@@ -8,7 +8,7 @@ Expansion для macOS (Apple Silicon: M1–M4)
 Состав
 ------
 Expansion-macOS.zip                  игра (Expansion.app)
-MapGen-macOS.zip                     генератор карт
+MapGen-macOS.zip                     генератор карт (MapGen.app)
 Expansion.Server-osx-arm64.tar.gz    сервер для сетевой игры (.NET устанавливать не нужно)
 Expansion.Server-osx-arm64/          то же самое без архива
 
@@ -32,10 +32,9 @@ Expansion.Server-osx-arm64/          то же самое без архива
        xattr -cr Expansion.app
        codesign --force --deep --sign - Expansion.app
 
-Генератор карт: внутри MapGen-macOS.zip программа тоже называется Expansion.app.
-Распакуйте его в отдельную папку и сразу переименуйте, чтобы не спутать с игрой:
+Генератор карт называется MapGen.app (внутри MapGen-macOS.zip). Для него
+в командах выше вместо Expansion.app пишите MapGen.app:
 
-       mv Expansion.app MapGen.app
        xattr -cr MapGen.app
 
 Переименовывать саму программу (папку .app) можно, файлы внутри неё — нельзя.

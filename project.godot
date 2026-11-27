@@ -3,6 +3,7 @@ config_version=5
 [application]
 
 config/name="Expansion"
+config/name.mapgen_mac="MapGen"
 run/main_scene="res://scenes/main/Main.tscn"
 run/main_scene.mapgen="res://scenes/mapgen/MapGen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
