@@ -43,13 +43,20 @@ func play() -> void:
 	mark(2, 7.0, "40 × 2,5 = сила 100")
 	await at(4)
 	await move(2, 0.5)
-	await at(4, 0.2)
-	key(&"upgrade_prod", "E на звезде со щитом — отказ", 2.2)
-	caption("Только один вид апгрейда на звезде", 3.5)
-	await at(4, 0.4)
+	caption("Только один вид апгрейда на звезде", 3.0)
+	await at(4, 0.45)
+	key(&"upgrade_prod", "E — перевод: щит → производство", 2.2)
+	caption("Бесплатно, уровень становится 1", 4.0)
+	await at(4, 0.7)
+	await double_click(2)
+	mark(game.upgrade_menu.buttons[0], 2.0, "перезарядка 5 с")
+	await at(4, 0.97)
+	await move(2, 0.3)
+	key(&"upgrade_shield", "Q — обратно в щит", 1.6)
+	await at(5)
 	star(1).ships = 5.0
 	star(1).upgrade = StarState.Upgrade.PROD
 	star(1).upgrade_level = 2
 	star(4).ships = 80.0
-	mark(1, 6.0, "захват уничтожит апгрейд")
+	mark(1, 5.0, "захват уничтожит апгрейд")
 	enemy_send(4, 1)

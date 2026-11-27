@@ -3,41 +3,50 @@ extends "res://tools/video/scenes/video_scene.gd"
 
 func _init() -> void:
 	id = "c10"
-	heading = ""
-
-
-## Титры: озвучки нет, длина задана здесь.
-const LINES: Array[Array] = [
-	["Спасибо за внимание!", 56],
-	["", 20],
-	["Озвучка: Silero Models (xenia), CC BY-NC 4.0", 34],
-	["github.com/snakers4/silero-models", 24],
-	["", 20],
-	["Музыка: «Exploration Theme» — Cleyton Kauffman, CC0 1.0", 30],
-	["opengameart.org/content/exploration-theme", 24],
-	["", 20],
-	["Шрифт: Exo 2, The Exo 2 Project Authors, SIL OFL 1.1", 26],
-]
+	heading = "Команды"
 
 
 func play() -> void:
-	cursor_visible = false
-	duration = 7.0
-	add_child(MenuMap.new())
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var shade := ColorRect.new()
-	shade.color = Color(PANEL, 0.82)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(shade)
-	var column := VBoxContainer.new()
-	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	layer.add_child(column)
-	for line: Array in LINES:
-		var label := Label.new()
-		label.text = line[0]
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_override("font", FONT)
-		label.add_theme_font_size_override("font_size", line[1])
-		column.add_child(label)
+	open_screen("res://scenes/menus/RandomBattle.tscn")
+	(screen.get("seed_box") as SpinBox).value = 11
+	var players_box: SpinBox = screen.get("players_box")
+	var team_option: OptionButton = screen.get("team_option")
+	await at(0, 0.2)
+	mark(players_box, 2.0, "до 6 игроков")
+	await move(players_box, 0.6)
+	players_box.value = Balance.MAX_PLAYERS
+	await at(0, 0.45)
+	mark(team_option, 2.0, "2 команды")
+	await move(team_option, 0.6)
+	team_option.select(1)
+	screen.call("generate")
+	mark(screen.get("team_grid") as Control, 4.0, "кто в какой команде")
+
+	await at(1)
+	open_level("teams")
+	await at(1, 0.15)
+	for star_id: int in [0, 1, 3]:
+		mark(star_id, 2.5, "команда 1")
+	await at(1, 0.55)
+	for star_id: int in [2, 4, 5]:
+		mark(star_id, 2.5, "команда 2")
+
+	await at(2)
+	mark(1, 3.5, "союзник")
+	await click(0)
+	await move(2, 0.8)
+	caption("Путь идёт через союзную звезду", 3.5)
+	await at(2, 0.4)
+	await click(2)
+
+	await at(3)
+	star(0).ships = 80.0
+	key(&"pct_2", "Клавиша 2 — половина", 1.6)
+	await click(0)
+	await click(3)
+	caption("Подкрепление союзнику", 3.5)
+	mark(3, 3.5)
+
+	await at(4, 0.35)
+	mark(game.hud.forces, 5.0, "силы по командам")
+	await move(Vector2(800.0, 130.0), 0.8)
