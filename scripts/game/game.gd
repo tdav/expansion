@@ -15,6 +15,7 @@ signal state_changed(new_state: State)
 const MIN_WINDOW := Vector2i(1280, 720)
 const RESULT_DELAY := 0.8  # с: дать увидеть вспышку последнего захвата
 const LOSS_COLOR := Color("#ff2d2d")
+const FOG_TINT := Color(0.5, 0.52, 0.62)  # затемнение звезды, которую сейчас не видно
 
 var sim: Sim
 var local_player_id: int = 1
@@ -24,6 +25,9 @@ var menu_sink: Callable
 var next_sink: Callable  # если задан, после победы есть кнопка «Дальше»
 
 var level: LevelData
+var fog: FogOfWar  # null — тумана войны нет
+var cluster_view: ClusterView
+var special_lanes: SpecialLaneView
 var mode: SceneRouter.Mode = SceneRouter.Mode.RANDOM
 var options: Dictionary = {}
 var state: State = State.LOADING
@@ -79,35 +83,48 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 			if next["ok"]:
 				next_sink = SceneRouter.goto_game.bind(next["level"], mode)
 	palette = Palette.new(SettingsService.colorblind, sim.players)
+	# в кампании и обучении тумана нет
+	var fog_mode := int(options.get("fog", Visibility.Mode.AUTO)) as Visibility.Mode
+	if (mode == SceneRouter.Mode.RANDOM or mode == SceneRouter.Mode.NETWORK) \
+			and Visibility.enabled(fog_mode, sim.stars.size()):
+		fog = FogOfWar.new(sim, local_player_id)
+		fog.update(0.0)
 
 	background = Background.new()
 	add_child(background)
 	var world := Node2D.new()
 	world.name = "World"
 	add_child(world)
-	var cluster_view := ClusterView.new()
+	cluster_view = ClusterView.new()
+	cluster_view.fog = fog
 	cluster_view.bind(sim, palette)
 	world.add_child(cluster_view)
 	lane_view = LaneView.new()
+	lane_view.fog = fog
 	world.add_child(lane_view)
 	lane_view.bind(sim)
-	var special_lanes := SpecialLaneView.new()
+	special_lanes = SpecialLaneView.new()
+	special_lanes.fog = fog
 	special_lanes.bind(sim, palette)
 	# за родителем: подсветка пути из LaneView должна лежать поверх штрихов особых рёбер
 	special_lanes.show_behind_parent = true
 	lane_view.add_child(special_lanes)
 	fleet_layer = FleetLayer.new()
 	fleet_layer.palette = palette
+	fleet_layer.fog = fog
 	world.add_child(fleet_layer)
 	fleet_layer.bind(sim)
 	var anomaly_view := AnomalyView.new()
+	anomaly_view.fog = fog
 	anomaly_view.bind(sim, palette)
 	world.add_child(anomaly_view)
 	# под звёздами: вспышка встречи у самой звезды не закрывает её число
 	var clash_fx := ClashFx.new()
+	clash_fx.fog = fog
 	clash_fx.bind(sim, palette)
 	world.add_child(clash_fx)
 	var pulse_fx := PulseFx.new()
+	pulse_fx.fog = fog
 	pulse_fx.bind(sim)
 	world.add_child(pulse_fx)
 	for star: StarState in sim.stars:
@@ -116,6 +133,7 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 		view.bind(star, palette)
 		star_views[star.id] = view
 	var special_stars := SpecialStarView.new()
+	special_stars.fog = fog
 	special_stars.bind(sim, palette)
 	world.add_child(special_stars)
 	fx = GameFx.new()
@@ -144,6 +162,8 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	sim.fleet_launched.connect(_on_fleet_launched)
 	sim.game_over.connect(finish)
 	fx.setup(self)
+	if fog != null:
+		camera.set_area(fog.area)
 	camera.fit()
 	if is_inside_tree():
 		camera.make_current()
@@ -239,11 +259,24 @@ func finish(winner_id: int) -> void:
 	result_panel.open(won, stars, sim.elapsed, moves, RESULT_DELAY)
 
 
-func refresh_views() -> void:
+## delta двигает плавное появление в тумане.
+func refresh_views(delta: float = 0.0) -> void:
+	if fog != null:
+		fog.player_id = local_player_id
+		fog.update(delta)
+		camera.set_area(fog.area)
 	var simple := sim.stars.size() > StarView.LOD_STARS and camera.zoom.x < StarView.LOD_ZOOM
 	for star: StarState in sim.stars:
 		var view: StarView = star_views[star.id]
 		view.simple = simple
+		if fog != null:
+			view.visible = fog.is_seen(star.id)
+			if not view.visible:
+				continue
+			view.fogged = not fog.is_visible(star.id)
+			view.known_owner = fog.owner_of(star.id)
+			var alpha := fog.alpha(star.id)
+			view.modulate = Color(FOG_TINT, alpha) if view.fogged else Color(1.0, 1.0, 1.0, alpha)
 		var wanted: StringName = SettingsService.skin if star.owner == local_player_id else &"default"
 		if view.skin != wanted:
 			view.skin = wanted
@@ -259,7 +292,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	advance(delta)
-	refresh_views()
+	refresh_views(delta)
 
 
 ## Один AIDriver ведёт всех ИИ-игроков. В сети ИИ считает только хост.

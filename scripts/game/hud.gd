@@ -165,6 +165,12 @@ func tooltip_text_for(star: StarState) -> String:
 			bonus = player.prod_bonus
 	var lines: PackedStringArray = [star.name if not star.name.is_empty() \
 			else "Звезда %s" % StarState.SIZE_NAMES[star.size]]
+	if game.fog != null and not game.fog.is_visible(star.id):
+		# сейчас звезду не видно: только рельеф карты
+		if star.kind != StarState.Kind.NORMAL:
+			lines.append(["", "Пульсар", "Телепорт", "Ловушка", "Блокиратор"][star.kind])
+		lines.append("Корабли: ?")
+		return "\n".join(lines)
 	match star.kind:
 		StarState.Kind.PULSAR:
 			lines.append("Пульсар: импульс через %d с" % ceili(Balance.pulsar_time_to_pulse(star, sim.view_time())))
@@ -195,6 +201,21 @@ func tooltip_text_for(star: StarState) -> String:
 
 ## Доля кораблей каждого игрока (на звёздах и в полёте).
 func _draw_forces() -> void:
+	if game.fog != null:
+		# доля чужих выдала бы то, что скрыто туманом: только свой счёт
+		var mine := 0
+		for star: StarState in game.sim.stars:
+			if star.owner == game.local_player_id:
+				mine += floori(star.ships)
+		for fleet: FleetState in game.sim.fleets:
+			if fleet.owner == game.local_player_id:
+				mine += fleet.count
+		forces.draw_rect(Rect2(Vector2.ZERO, forces.size), Color(0.2, 0.22, 0.3))
+		var text := "ваши корабли: %d · остальные: ?" % mine
+		var font := game.palette.font
+		forces.draw_string(font, Vector2(10.0, forces.size.y - 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 17,
+				game.palette.color_of(game.local_player_id).lightened(0.4))
+		return
 	var totals: Dictionary = {}
 	var sum := 0.0
 	for player: PlayerState in game.sim.players:

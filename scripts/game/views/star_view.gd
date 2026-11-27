@@ -38,6 +38,8 @@ var shift_left: float = 0.0  # остаток перехода цвета пос
 var glow: MeshInstance2D = MeshInstance2D.new()
 var glow_material: ShaderMaterial = ShaderMaterial.new()
 var simple: bool = false  # упрощённый вид, задаёт Game по зуму
+var fogged: bool = false  # в тумане: звезду видели раньше, а сейчас нет
+var known_owner: int = 0  # владелец, каким его видели; действует только при fogged
 var shown: Array = []  # то, что уже нарисовано: без изменений перерисовывать нечего
 
 
@@ -64,7 +66,10 @@ func refresh() -> void:
 	if star == null:
 		return
 	var state: Array = [star.pos, star.size, star.owner, floori(star.ships), star.upgrade, star.upgrade_level,
-			star.kind, skin, selected, hovered, flash_left, shift_left, simple]
+			star.kind, skin, selected, hovered, flash_left, shift_left, simple, fogged]
+	if fogged:
+		# что происходит на звезде сейчас, не видно: изменения не должны её перерисовывать
+		state = [star.pos, star.size, known_owner, star.kind, skin, selected, hovered, flash_left, shift_left, simple, fogged]
 	if state == shown:
 		return
 	shown = state
@@ -72,23 +77,28 @@ func refresh() -> void:
 	position = star.pos
 	var radius := RADII[star.size]
 	(glow.mesh as QuadMesh).size = Vector2.ONE * radius * GLOW_SCALE * 2.0
-	if shown_owner != star.owner:
+	if shown_owner != owner_shown():
 		if shown_owner != -1:
 			old_color = palette.color_of(shown_owner)
 			shift_left = FLASH_TIME
 			set_process(true)
-		shown_owner = star.owner
+		shown_owner = owner_shown()
 	var flash_mix := flash_left / FLASH_TIME
 	glow_material.set_shader_parameter("glow_color", body_color())
-	var base := 0.45 if star.owner == 0 else 1.0
+	var base := 0.45 if owner_shown() == 0 else 1.0
 	glow_material.set_shader_parameter("intensity", base + flash_mix * 1.2 + (0.6 if hovered else (0.35 if selected else 0.0)))
 	glow_material.set_shader_parameter("body_ratio", 1.0 / GLOW_SCALE)
 	queue_redraw()
 
 
+## Владелец на экране: в тумане — последний известный.
+func owner_shown() -> int:
+	return known_owner if fogged else star.owner
+
+
 ## Цвет владельца с учётом перехода после захвата и вспышки.
 func body_color() -> Color:
-	return palette.color_of(star.owner).lerp(old_color, shift_left / FLASH_TIME) \
+	return palette.color_of(owner_shown()).lerp(old_color, shift_left / FLASH_TIME) \
 			.lerp(flash_color, flash_left / FLASH_TIME * FLASH_MIX)
 
 
@@ -170,7 +180,8 @@ func _draw() -> void:
 		draw_circle(Vector2(0.0, -radius * 0.45), radius * 0.09, color.lightened(0.6), true, -1.0, true)
 
 	# Щит: сплошные шестиугольные рамки по уровню.
-	if star.upgrade == StarState.Upgrade.SHIELD:
+	var upgrade := StarState.Upgrade.NONE if fogged else star.upgrade  # апгрейд в тумане скрыт
+	if upgrade == StarState.Upgrade.SHIELD:
 		for level: int in star.upgrade_level:
 			var frame := PackedVector2Array()
 			for i: int in 7:
@@ -178,20 +189,20 @@ func _draw() -> void:
 			draw_polyline(frame, Color(color.lightened(0.5), 0.85), 2.0, true)
 
 	# Производство: шевроны «вверх» над звездой по уровню.
-	if star.upgrade == StarState.Upgrade.PROD:
+	if upgrade == StarState.Upgrade.PROD:
 		for level: int in star.upgrade_level:
 			var top := Vector2(0.0, -radius - 15.0 - level * 8.0)
 			draw_polyline(PackedVector2Array([top + Vector2(-9.0, 6.0), top, top + Vector2(9.0, 6.0)]),
 					color.lightened(0.5), 2.5, true)
 
 	# Высший уровень апгрейда: узлы на внешней рамке щита или залитая «корона» над шевронами.
-	if star.upgrade_level >= Balance.UPGRADE_COST.size() - 1:
+	if upgrade != StarState.Upgrade.NONE and star.upgrade_level >= Balance.UPGRADE_COST.size() - 1:
 		var bright := color.lightened(0.7)
-		if star.upgrade == StarState.Upgrade.SHIELD:
+		if upgrade == StarState.Upgrade.SHIELD:
 			var reach := radius + 11.0 + (star.upgrade_level - 1) * 7.0
 			for i: int in 6:
 				draw_circle(Vector2.from_angle(TAU * i / 6.0) * reach, 4.0, bright, true, -1.0, true)
-		elif star.upgrade == StarState.Upgrade.PROD:
+		elif upgrade == StarState.Upgrade.PROD:
 			var top := Vector2(0.0, -radius - 21.0 - (star.upgrade_level - 1) * 8.0)
 			draw_colored_polygon(PackedVector2Array([top + Vector2(-8.0, 3.0), top + Vector2(0.0, -8.0),
 					top + Vector2(8.0, 3.0)]), bright)
@@ -218,7 +229,7 @@ func _draw() -> void:
 		var spread := 1.0 - flash_left / FLASH_TIME
 		draw_circle(Vector2.ZERO, radius * (1.0 + spread * 1.2), Color(flash_color, 1.0 - spread), false, 3.0, true)
 
-	var text := str(floori(star.ships))
+	var text := "?" if fogged else str(floori(star.ships))
 	var font_size := int(radius * (0.95 if simple else 0.62))
 	var text_size := palette.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 	var baseline := Vector2(-text_size.x / 2.0, font_size * 0.36)
@@ -228,7 +239,7 @@ func _draw() -> void:
 	draw_string(palette.font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
 			Game.LOSS_COLOR if red else Color.WHITE)
 	if palette.colorblind:
-		palette.draw_mark(self, star.owner, Vector2(0.0, radius * 0.52), radius * 0.15)
+		palette.draw_mark(self, owner_shown(), Vector2(0.0, radius * 0.52), radius * 0.15)
 
 
 ## Белый обод, тёмная середина и ореол; цвет владельца даёт modulate.

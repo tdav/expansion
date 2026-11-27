@@ -282,12 +282,15 @@ func test_wheel_zooms_to_cursor_and_home_fits() -> void:
 	var fit_pos := game.camera.position
 	var before := game.camera.screen_to_world(cursor)
 	_button(MOUSE_BUTTON_WHEEL_UP, cursor, true)
+	game.camera.settle()
 	assert_gt(game.camera.zoom.x, fit_zoom.x)
 	assert_almost_eq(game.camera.screen_to_world(cursor), before, Vector2.ONE * 0.01)
 	for i: int in 40:
 		_button(MOUSE_BUTTON_WHEEL_UP, cursor, true)
+	game.camera.settle()
 	assert_almost_eq(game.camera.zoom.x, CameraRig.ZOOM_MAX, 0.001)
 	_key(KEY_HOME)
+	game.camera.settle()
 	assert_eq(game.camera.zoom, fit_zoom)
 	assert_eq(game.camera.position, fit_pos)
 

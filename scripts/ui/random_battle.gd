@@ -11,6 +11,7 @@ var seed_box: SpinBox = SpinBox.new()
 var difficulty_option: OptionButton = OptionButton.new()
 var size_option: OptionButton = OptionButton.new()
 var special_option: OptionButton = OptionButton.new()
+var fog_option: OptionButton = OptionButton.new()
 var status_label: Label = Label.new()
 
 
@@ -67,6 +68,10 @@ func build() -> void:
 		option.select(spec[3])
 		option.item_selected.connect(generate.unbind(1))
 		field(grid, spec[1], option)
+	for item: String in Visibility.TITLES:
+		fog_option.add_item(item)
+	fog_option.tooltip_text = "Авто — туман на картах больше %d звёзд" % Balance.FOG_MIN_STARS
+	field(grid, "Туман войны", fog_option)
 
 	button(column, "NEW — новая карта", func() -> void:
 		# value_changed сам перегенерирует карту
@@ -99,4 +104,4 @@ func generate() -> void:
 
 
 func start() -> void:
-	SceneRouter.goto_game(preview.level, SceneRouter.Mode.RANDOM)
+	SceneRouter.goto_game(preview.level, SceneRouter.Mode.RANDOM, {"fog": fog_option.selected})

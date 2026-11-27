@@ -9,6 +9,7 @@ const ARC_BEND := 0.16  # доля расстояния между телепо�
 const ARC_POINTS := 40
 
 var sim: Sim
+var fog: FogOfWar
 var palette: Palette
 var lanes: Array[Vector2i] = []  # набор маршрутов партии не меняется
 var spin: float = 0.0
@@ -48,6 +49,8 @@ func _draw() -> void:
 	for lane: Vector2i in lanes:
 		var a: StarState = by_id[lane.x]
 		var b: StarState = by_id[lane.y]
+		if fog != null and not (fog.is_seen(a.id) and fog.is_seen(b.id)):
+			continue
 		var dir := a.pos.direction_to(b.pos)
 		var side := dir.orthogonal()
 		var start := StarView.RADII[a.size] + 4.0
@@ -83,9 +86,12 @@ func _draw() -> void:
 			continue
 		var a: StarState = by_id[id]
 		var b: StarState = by_id[other]
+		if fog != null and not (fog.is_seen(a.id) and fog.is_seen(b.id)):
+			continue
 		var points := warp_points(a.pos, b.pos)
 		# обе звезды у одного игрока — проход действует: дуга его цвета, с бегущими огоньками
-		var active := a.owner != 0 and a.owner == b.owner
+		var active := a.owner != 0 and a.owner == b.owner \
+				and (fog == null or (fog.is_visible(a.id) and fog.is_visible(b.id)))
 		var color: Color = palette.color_of(a.owner) if active else Palette.KIND_COLORS[StarState.Kind.TELEPORT]
 		draw_polyline(points, Color(color, 0.14), 9.0)
 		draw_polyline(points, Color(color.lightened(0.2), 0.85 if active else 0.45), 2.5 if active else 1.5, true)

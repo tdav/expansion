@@ -29,6 +29,7 @@ const CLUSTER_SIZE_MIN := 8
 const CLUSTER_SIZE_MAX := 15
 const CLUSTER_MAX := 6  # предел ручной настройки в MapGen
 const CLUSTER_PROD_BONUS := 0.25  # прибавка производства владельцу всех звёзд кластера
+const FOG_MIN_STARS := 100  # туман «авто» включается на картах больше этого
 # Значения генератора по умолчанию по числу игроков: звёзд и размер карты (индекс MapGen.SIZES)
 const DEFAULT_STARS := {2: 20, 3: 20, 4: 24, 5: 32, 6: 40}
 const DEFAULT_MAP_SIZE := {2: 1, 3: 1, 4: 1, 5: 2, 6: 2}

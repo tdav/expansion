@@ -7,6 +7,7 @@ const SPARKS := 32
 const RADIUS := Balance.PULSAR_RADIUS / 2.6
 
 var sim: Sim
+var fog: FogOfWar
 var shown: Dictionary = {}  # ключи записей, уже получивших вспышку
 
 
@@ -20,7 +21,7 @@ func refresh() -> void:
 		var key := [record["star"], record["at"]]
 		if not shown.has(key):
 			var star := sim.star_by_id(record["star"])
-			if star != null:
+			if star != null and (fog == null or fog.is_visible(star.id)):
 				add_child(Burst.new(star.pos, Palette.KIND_COLORS[StarState.Kind.PULSAR], RADIUS, SPARKS))
 		current[key] = true
 	shown = current

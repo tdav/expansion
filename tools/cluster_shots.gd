@@ -23,7 +23,7 @@ func _ready() -> void:
 			game.queue_free()
 		game = (load("res://scenes/game/Game.tscn") as PackedScene).instantiate()
 		add_child(game)
-		game.setup(level, SceneRouter.Mode.RANDOM, {})
+		game.setup(level, SceneRouter.Mode.RANDOM, {"fog": Visibility.Mode.OFF})
 		game.controllers.process_mode = Node.PROCESS_MODE_DISABLED
 		game.set_process(false)
 		# первый кластер целиком у игрока 1, второй — у игрока 2, третий — без одной звезды

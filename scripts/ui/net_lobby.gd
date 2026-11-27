@@ -32,6 +32,7 @@ var players_box := SpinBox.new()
 var seed_box := SpinBox.new()
 var size_option := OptionButton.new()
 var special_option := OptionButton.new()
+var fog_option := OptionButton.new()
 var file_button: Button
 var file_dialog := FileDialog.new()
 var slot_list := VBoxContainer.new()
@@ -113,7 +114,7 @@ func start() -> void:
 	# партия меняет игроков уровня — отдаём копию, карта комнаты остаётся прежней
 	var copy := LevelIO.parse(LevelIO.to_json(level))
 	if copy["ok"]:
-		NetSession.start_match(copy["level"] as LevelData, slots)
+		NetSession.start_match(copy["level"] as LevelData, slots, fog_option.selected as Visibility.Mode)
 
 
 ## Карта по параметрам генератора или из файла; вызывается только у хоста.
@@ -262,6 +263,11 @@ func _build_room() -> void:
 		special_option.add_item(item)
 	special_option.item_selected.connect(update_map.unbind(1))
 	field(map_grid, "Особые звёзды", special_option)
+	# вне map_grid: туман выбирают и для уровня из файла
+	var fog_grid := _grid(column)
+	for item: String in Visibility.TITLES:
+		fog_option.add_item(item)
+	field(fog_grid, "Туман войны", fog_option)
 	file_button = button(column, "Выбрать файл…", func() -> void: file_dialog.popup_centered(Vector2i(900, 600)))
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE

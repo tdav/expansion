@@ -12,6 +12,7 @@ const OUTLINE := Color(0.035, 0.047, 0.09)
 
 var sim: Sim
 var palette: Palette
+var fog: FogOfWar  # в тумане контур охватывает только увиденные звёзды кластера
 var outlines: Array[PackedVector2Array] = []  # по порядку sim.clusters; звёзды в партии не двигаются
 var shown: Array = []  # владельцы, нарисованные в прошлый раз
 
@@ -30,28 +31,48 @@ static func outline(points: PackedVector2Array, padding: float) -> PackedVector2
 func bind(game_sim: Sim, view_palette: Palette) -> void:
 	sim = game_sim
 	palette = view_palette
-	outlines.clear()
-	for cluster: Cluster in sim.clusters:
-		var points := PackedVector2Array()
-		for id: int in cluster.stars:
-			points.append(sim.star_by_id(id).pos)
-		outlines.append(outline(points, PADDING))
+	_build()
 
 
 func _process(_delta: float) -> void:
 	if sim == null:
 		return
-	var owners: Array = sim.clusters.map(func(c: Cluster) -> int: return sim.cluster_owner(c))
-	if owners != shown:
-		shown = owners
+	var state: Array = sim.clusters.map(func(c: Cluster) -> int: return _owner_shown(c))
+	if fog != null:
+		state.append(fog.version)
+	if state != shown:
+		shown = state
+		_build()
 		queue_redraw()
+
+
+## Контуры по тому, что сейчас можно показать.
+func _build() -> void:
+	outlines.clear()
+	for cluster: Cluster in sim.clusters:
+		var points := PackedVector2Array()
+		for id: int in cluster.stars:
+			if fog == null or fog.is_seen(id):
+				points.append(sim.star_by_id(id).pos)
+		outlines.append(PackedVector2Array() if points.is_empty() else outline(points, PADDING))
+
+
+## Владелец бонуса на экране: в тумане его видно, только когда виден весь кластер.
+func _owner_shown(cluster: Cluster) -> int:
+	if fog != null:
+		for id: int in cluster.stars:
+			if not fog.is_visible(id):
+				return 0
+	return sim.cluster_owner(cluster)
 
 
 func _draw() -> void:
 	if sim == null:
 		return
 	for i: int in outlines.size():
-		var owner := sim.cluster_owner(sim.clusters[i])
+		if outlines[i].is_empty():
+			continue
+		var owner := _owner_shown(sim.clusters[i])
 		var color := palette.color_of(owner)
 		var line := Color(color.lightened(0.2), 0.9) if owner != 0 else LINE
 		var contour := outlines[i].duplicate()

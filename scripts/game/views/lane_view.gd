@@ -4,8 +4,11 @@ class_name LaneView extends Node2D
 const LANE_COLOR := Color(0.45, 0.6, 0.95, 0.3)
 const FLOW_STEP := 46.0  # px между бегущими огоньками превью
 const FLOW_SPEED := 140.0  # px/с
+const STUB_LENGTH := 70.0  # px от края увиденной звезды: ребро уходит в неизвестность
 
 var sim: Sim
+var fog: FogOfWar
+var shown_version: int = -1
 var path: PackedInt32Array = PackedInt32Array()
 var path_color: Color = Color.WHITE
 var phase: float = 0.0
@@ -28,6 +31,9 @@ func clear_highlight() -> void:
 
 ## Каждый кадр перерисовываемся только пока есть превью.
 func _process(delta: float) -> void:
+	if fog != null and fog.version != shown_version:
+		shown_version = fog.version
+		queue_redraw()
 	if path.size() > 1:
 		phase += delta
 		queue_redraw()
@@ -40,7 +46,19 @@ func _draw() -> void:
 	for star: StarState in sim.stars:
 		positions[star.id] = star.pos
 	for lane: Vector2i in sim.graph.lanes():
-		draw_line(positions[lane.x], positions[lane.y], LANE_COLOR, 1.5, true)
+		if fog == null:
+			draw_line(positions[lane.x], positions[lane.y], LANE_COLOR, 1.5, true)
+		elif fog.is_seen(lane.x) and fog.is_seen(lane.y):
+			var color := Color(LANE_COLOR, LANE_COLOR.a * minf(fog.alpha(lane.x), fog.alpha(lane.y)))
+			draw_line(positions[lane.x], positions[lane.y], color, 1.5, true)
+		elif fog.is_seen(lane.x) or fog.is_seen(lane.y):
+			var seen := lane.x if fog.is_seen(lane.x) else lane.y
+			var from: Vector2 = positions[seen]
+			var to: Vector2 = positions[lane.y if seen == lane.x else lane.x]
+			var start := from.move_toward(to, StarView.RADII[sim.star_by_id(seen).size])
+			var color := Color(LANE_COLOR, LANE_COLOR.a * 1.6 * fog.alpha(seen))
+			draw_polyline_colors(PackedVector2Array([start, start.move_toward(to, STUB_LENGTH)]),
+					PackedColorArray([color, Color(color, 0.0)]), 2.5, true)
 	if path.size() < 2:
 		return
 	for i: int in path.size() - 1:

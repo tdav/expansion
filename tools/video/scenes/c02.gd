@@ -50,6 +50,7 @@ func play() -> void:
 	for direction: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
 		for i: int in 8:
 			game.camera.pan(direction * 24.0)
+			game.camera.settle()
 			await get_tree().process_frame
 	await at(4, 0.64)
 	show_key("Средняя кнопка — перетаскивание карты", 2.0)

@@ -12,6 +12,7 @@ const POPUP_TIME := 1.6
 const OUTLINE := Color(0.035, 0.047, 0.09)
 
 var sim: Sim
+var fog: FogOfWar
 var palette: Palette
 var pulse: float = 0.0
 var popups: Array[Dictionary] = []  # {"pos","text","color","left"}
@@ -37,6 +38,8 @@ func _process(delta: float) -> void:
 		var anomaly := sim.anomalies[i]
 		if anomaly.taken_by != 0 and not taken.has(i):
 			taken[i] = true
+			if fog != null and not (fog.is_visible(anomaly.lane.x) or fog.is_visible(anomaly.lane.y)):
+				continue
 			popups.append({"pos": anomaly.pos, "text": "+%d кораблей!" % anomaly.amount,
 					"color": palette.color_of(anomaly.taken_by), "left": POPUP_TIME})
 	for popup: Dictionary in popups:
@@ -49,7 +52,8 @@ func _draw() -> void:
 	if sim == null:
 		return
 	for anomaly: Anomaly in sim.anomalies:
-		if not anomaly.is_active(sim.elapsed):
+		if not anomaly.is_active(sim.elapsed) \
+				or (fog != null and not (fog.is_visible(anomaly.lane.x) or fog.is_visible(anomaly.lane.y))):
 			continue
 		var at := anomaly.pos
 		var size := RADIUS * (1.0 + sin(pulse * 4.0) * 0.12)
