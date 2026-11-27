@@ -15,6 +15,7 @@ var seed_box: SpinBox
 var random_seed_check: CheckBox = CheckBox.new()
 var stars_box: SpinBox
 var players_box: SpinBox
+var clusters_box: SpinBox
 var humans_box: SpinBox
 var width_box: SpinBox
 var height_box: SpinBox
@@ -59,6 +60,7 @@ func _ready() -> void:
 	panel.add_child(grid)
 	seed_box = _spin(grid, "Seed", 0, 999999999, 1)
 	stars_box = _spin(grid, "Звёзд", 4, Balance.MAX_STARS, 20)
+	clusters_box = _spin(grid, "Кластеров", 0, Balance.CLUSTER_MAX, 0)
 	players_box = _spin(grid, "Игроков", 2, Balance.MAX_PLAYERS, 2)
 	humans_box = _spin(grid, "Из них людей", 0, Balance.MAX_PLAYERS, 1)
 	width_box = _spin(grid, "Ширина карты", 800, 7680, 1920)
@@ -69,6 +71,8 @@ func _ready() -> void:
 		width_box.value = map_size.x
 		height_box.value = map_size.y)
 	stars_box.value_changed.connect(func(value: float) -> void:
+		# по правилу для этого числа звёзд; после можно поправить руками
+		clusters_box.value = Balance.cluster_count(int(value))
 		var map_size := MapGen.SIZES[maxi(Balance.DEFAULT_MAP_SIZE[int(players_box.value)], MapGen.size_for(int(value)))]
 		width_box.value = map_size.x
 		height_box.value = map_size.y)
@@ -119,6 +123,7 @@ func generate() -> void:
 	p.seed = int(seed_box.value)
 	p.star_count = int(stars_box.value)
 	p.player_count = int(players_box.value)
+	p.cluster_count = int(clusters_box.value)
 	p.human_players = int(humans_box.value)
 	p.map_size = Vector2i(int(width_box.value), int(height_box.value))
 	p.lane_density = density_slider.value
@@ -129,6 +134,8 @@ func generate() -> void:
 	refresh_info()
 	if placed < p.star_count:
 		status_label.text = "На карту поместилось только %d звёзд из %d." % [placed, p.star_count]
+	elif preview.level.clusters.size() < p.cluster_count:
+		status_label.text = "Удалось поставить только %d кластеров из %d." % [preview.level.clusters.size(), p.cluster_count]
 
 
 ## Пересчитывает честность и показывает ошибки LevelIO для текущего уровня.
@@ -151,6 +158,7 @@ func open_level(path: String) -> void:
 	seed_box.value = preview.level.seed
 	stars_box.value = preview.level.stars.size()
 	players_box.set_value_no_signal(preview.level.players.size())
+	clusters_box.value = preview.level.clusters.size()
 	width_box.value = preview.level.size.x
 	height_box.value = preview.level.size.y
 	refresh_info()

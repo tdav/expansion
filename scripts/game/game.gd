@@ -85,6 +85,9 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	var world := Node2D.new()
 	world.name = "World"
 	add_child(world)
+	var cluster_view := ClusterView.new()
+	cluster_view.bind(sim, palette)
+	world.add_child(cluster_view)
 	lane_view = LaneView.new()
 	world.add_child(lane_view)
 	lane_view.bind(sim)

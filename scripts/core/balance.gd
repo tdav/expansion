@@ -22,6 +22,13 @@ const FIXED_DT := 1.0 / 60.0
 const MAX_STEPS_PER_CALL := 30
 const MAX_PLAYERS := 6  # на сервере — своя GameHub.MaxMembers
 const MAX_STARS := 200  # звёзд на карте
+# Кластеры: на картах больше CLUSTER_MIN_STARS их floor(звёзд / CLUSTER_PER_STARS) - 1
+const CLUSTER_MIN_STARS := 100
+const CLUSTER_PER_STARS := 50
+const CLUSTER_SIZE_MIN := 8
+const CLUSTER_SIZE_MAX := 15
+const CLUSTER_MAX := 6  # предел ручной настройки в MapGen
+const CLUSTER_PROD_BONUS := 0.25  # прибавка производства владельцу всех звёзд кластера
 # Значения генератора по умолчанию по числу игроков: звёзд и размер карты (индекс MapGen.SIZES)
 const DEFAULT_STARS := {2: 20, 3: 20, 4: 24, 5: 32, 6: 40}
 const DEFAULT_MAP_SIZE := {2: 1, 3: 1, 4: 1, 5: 2, 6: 2}
@@ -29,6 +36,12 @@ const DEFAULT_MAP_SIZE := {2: 1, 3: 1, 4: 1, 5: 2, 6: 2}
 
 static func cap(star: StarState) -> float:
 	return float(CAP_PER_SIZE * (star.size + 1))
+
+
+## Сколько кластеров генератор ставит на карту из star_count звёзд.
+@warning_ignore("integer_division")
+static func cluster_count(star_count: int) -> int:
+	return 0 if star_count <= CLUSTER_MIN_STARS else star_count / CLUSTER_PER_STARS - 1
 
 
 ## У нейтрала (owner 0) производства нет; prod_bonus берётся из PlayerState.

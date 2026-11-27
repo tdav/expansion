@@ -77,6 +77,9 @@ func toggle_lane(a: int, b: int) -> void:
 	else:
 		level.lanes.append(lane)
 		level.lanes.sort()
+	# входы кластера — всегда все его рёбра наружу; лишний вход покажет проверка уровня
+	for cluster: Cluster in level.clusters:
+		cluster.entries = Cluster.boundary(cluster.stars, level.lanes)
 	changed()
 
 
@@ -128,6 +131,15 @@ func remove_star(id: int) -> void:
 			var b: int = new_ids[lane.y]
 			lanes.append(Vector2i(mini(a, b), maxi(a, b)))
 	level.lanes = lanes
+	for cluster: Cluster in level.clusters.duplicate():
+		var kept := PackedInt32Array()
+		for old: int in cluster.stars:
+			if new_ids.has(old):
+				kept.append(new_ids[old])
+		cluster.stars = kept
+		cluster.entries = Cluster.boundary(kept, lanes)
+		if kept.is_empty():
+			level.clusters.erase(cluster)
 	drag_id = -1
 	link_id = -1
 	pair_source_id = -1
@@ -193,6 +205,14 @@ func _draw() -> void:
 		return
 	var scale_factor := zoom()
 	draw_rect(Rect2(to_screen(Vector2.ZERO), Vector2(level.size) * scale_factor), BACKGROUND)
+	for cluster: Cluster in level.clusters:
+		var inside := PackedVector2Array()
+		for id: int in cluster.stars:
+			inside.append(to_screen(star_by_id(id).pos))
+		var outline := ClusterView.outline(inside, ClusterView.PADDING * scale_factor)
+		draw_colored_polygon(outline, ClusterView.FILL)
+		outline.append(outline[0])
+		draw_polyline(outline, ClusterView.LINE, 1.5, true)
 	for lane: Vector2i in level.lanes:
 		draw_line(to_screen(star_by_id(lane.x).pos), to_screen(star_by_id(lane.y).pos), LANE_COLOR, maxf(1.0, 4.0 * scale_factor), true)
 	var colors: Dictionary = {}

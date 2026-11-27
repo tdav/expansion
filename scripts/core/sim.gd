@@ -31,6 +31,9 @@ var fleets: Array[FleetState] = []
 var players: Array[PlayerState] = []
 var graph: StarGraph = StarGraph.new()
 var anomalies: Array[Anomaly] = []
+## Из уровня; в снимок не входят: владелец бонуса следует из owner звёзд.
+var clusters: Array[Cluster] = []
+var cluster_by_star: Dictionary = {}  # id звезды -> Cluster
 var game_speed: float = 1.0
 var paused: bool = false
 var elapsed: float = 0.0
@@ -58,6 +61,10 @@ static func from_level(level: LevelData) -> Sim:
 	for lane: Vector2i in level.lanes:
 		sim.graph.add_lane(lane.x, lane.y)
 	sim.anomalies = Anomaly.from_level(level)
+	for cluster: Cluster in level.clusters:
+		sim.clusters.append(cluster)
+		for id: int in cluster.stars:
+			sim.cluster_by_star[id] = cluster
 	sim._link_warps()
 	return sim
 
@@ -269,6 +276,25 @@ func star_by_id(id: int) -> StarState:
 	return null
 
 
+## Игрок, владеющий всеми звёздами кластера; 0, если такого нет.
+func cluster_owner(cluster: Cluster) -> int:
+	var found := 0
+	for id: int in cluster.stars:
+		var star := star_by_id(id)
+		if star.owner == 0 or (found != 0 and star.owner != found):
+			return 0
+		found = star.owner
+	return found
+
+
+## Множитель производства звезды от кластера: бонус действует, пока владелец держит его целиком.
+func cluster_mult(star: StarState) -> float:
+	var cluster: Cluster = cluster_by_star.get(star.id)
+	if cluster == null or cluster_owner(cluster) == 0:
+		return 1.0
+	return 1.0 + Balance.CLUSTER_PROD_BONUS
+
+
 func moves_of(player_id: int) -> int:
 	return moves.get(player_id, 0)
 
@@ -423,6 +449,7 @@ func _produce(star: StarState, dt: float) -> void:
 	for player: PlayerState in players:
 		if player.id == star.owner:
 			bonus = player.prod_bonus
+	bonus *= cluster_mult(star)
 	var before := floori(star.ships)
 	star.ships = minf(star.ships + Balance.production(star, bonus) * dt, cap)
 	var fresh := floori(star.ships) - before

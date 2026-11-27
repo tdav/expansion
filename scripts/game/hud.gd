@@ -184,8 +184,12 @@ func tooltip_text_for(star: StarState) -> String:
 	var kinds: Array[String] = ["нет", "щит", "производство"]
 	var upgrade := kinds[star.upgrade] + (" %d" % star.upgrade_level if star.upgrade_level > 0 else "")
 	lines.append("Корабли: %d / %d" % [floori(star.ships), int(Balance.cap(star))])
-	lines.append("Прирост: %.1f/с" % Balance.production(star, bonus))
+	lines.append("Прирост: %.1f/с" % Balance.production(star, bonus * sim.cluster_mult(star)))
 	lines.append("Апгрейд: %s" % upgrade)
+	var cluster: Cluster = sim.cluster_by_star.get(star.id)
+	if cluster != null:
+		lines.append("Кластер: %d звёзд, входов: %d; бонус +%d %% владельцу всех звёзд" % [
+				cluster.stars.size(), cluster.entries.size(), roundi(Balance.CLUSTER_PROD_BONUS * 100.0)])
 	return "\n".join(lines)
 
 
