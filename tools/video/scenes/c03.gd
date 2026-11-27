@@ -33,9 +33,10 @@ func play() -> void:
 	await click(1)
 	await click(2)
 	caption("Размен 1:1 — атакующих больше, звезда ваша", 6.0)
-	await at(2, 0.5)
-	star(0).ships = 20.0
-	await click(0)
+	await at(2, 0.55)
+	# соседняя звезда: флот долетает ещё в этом абзаце и явно слабее гарнизона цели
+	star(2).ships = 15.0
+	await click(2)
 	await click(3)
 	caption("Атакующих меньше — звезда держится", 5.0)
 	await at(2, 0.82)

@@ -32,6 +32,10 @@ foreach ($dir in (Join-Path $root 'build'), (Join-Path $PSScriptRoot '.venv'), (
 }
 
 $ids = Get-ChildItem (Join-Path $PSScriptRoot 'scenes') -Filter 'c??.gd' | Sort-Object Name | ForEach-Object BaseName
+# через `pwsh <скрипт> -Only c03,c06` список приходит одной строкой
+if ($Only) { $Only = @($Only -split ',') }
+$unknown = $Only | Where-Object { $_ -ne 'none' -and $ids -notcontains $_ }
+if ($unknown) { throw "нет таких глав: $($unknown -join ', ')" }
 $todo = if ($Only) { $ids | Where-Object { $Only -contains $_ } } else { $ids }
 
 if ($todo) {
