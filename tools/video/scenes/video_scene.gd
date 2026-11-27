@@ -8,7 +8,7 @@ extends Node
 
 const FPS := 15.0
 const LEAD := 1.5  # с до начала речи: за это время виден заголовок главы (то же число в build_video.ps1)
-const TAIL := 0.5  # с после речи; вместе с LEAD держит ролик в пределах 8 минут
+const TAIL := 0.5  # с после речи
 const GAME := preload("res://scenes/game/Game.tscn")
 const FONT := preload("res://assets/fonts/Exo2-Variable.ttf")
 const LEVELS := "res://tools/video/levels/"
@@ -105,12 +105,17 @@ func at(paragraph: int, part: float = 0.0) -> void:
 
 ## Новая партия на демо-уровне; прежняя удаляется вместе с подсветками.
 func open_level(level_name: String) -> void:
-	_close()
 	var loaded := LevelIO.load_file(LEVELS + level_name + ".json")
 	if not loaded["ok"]:
 		push_error("VIDEO: уровень %s: %s" % [level_name, loaded["errors"]])
 		get_tree().quit(1)
 		return
+	open_game(loaded["level"])
+
+
+## То же для готового уровня (например, из генератора); options — как у Game.setup.
+func open_game(level: LevelData, options: Dictionary = {}) -> void:
+	_close()
 	game = GAME.instantiate()
 	# в логе сборки видно каждый приказ игрока: промах сцены заметен без просмотра кадров
 	var current := game
@@ -118,7 +123,7 @@ func open_level(level_name: String) -> void:
 		var accepted: bool = current.sim.apply_command(cmd)
 		print("VIDEO %s %.1f приказ %s %s" % [id, now(), cmd, "принят" if accepted else "отклонён"])
 		return accepted
-	game.setup(loaded["level"], SceneRouter.Mode.RANDOM, {"local_player_id": 1})
+	game.setup(level, SceneRouter.Mode.RANDOM, options.merged({"local_player_id": 1}))
 	add_child(game)
 	# настоящие мышь и клавиатура не должны вмешиваться в запись
 	game.input_controller.set_process_unhandled_input(false)
