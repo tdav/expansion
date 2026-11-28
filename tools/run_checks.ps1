@@ -1,4 +1,4 @@
-# Полная проверка проекта: импорт -> компиляция всех .gd -> GUT -> бот-прогон.
+# Полная проверка проекта: импорт -> компиляция всех .gd -> GUT -> бот-прогоны битвы и «Завоевания».
 # Exit 1, если любой шаг вернул не 0 или в логе есть ошибка скрипта
 # (Godot часто завершается с кодом 0 даже после SCRIPT ERROR).
 $ErrorActionPreference = 'Continue'
@@ -34,6 +34,7 @@ $resPaths = @($scripts | ForEach-Object { "res://$_" })
 $steps += @{ Name = 'check_scripts'; Args = @('--quit-after', '600', '-s', 'tools/check_scripts.gd', '--') + $resPaths; Marker = 'CHECK OK' }
 $steps += @{ Name = 'gut'; Args = @('-s', 'addons/gut/gut_cmdln.gd', '-gdir=res://tests', '-ginclude_subdirs', '-gexit') }
 $steps += @{ Name = 'bot_run'; Args = @('--quit-after', '600', '-s', 'tools/bot_run.gd'); Marker = 'BOT RUN OK' }
+$steps += @{ Name = 'conquest_bot'; Args = @('--quit-after', '600', '-s', 'tools/run_node.gd', '--', 'res://tools/conquest_bot.gd'); Marker = 'CONQUEST BOT OK' }
 
 # Самый первый импорт чистой копии падает в Godot 4.7.2 (signal 11: шрифты GUT
 # запрашиваются раньше, чем импортированы), поэтому прогреваем кеш без проверки.
@@ -60,7 +61,7 @@ foreach ($step in $steps) {
 	} else {
 		Write-Host "ok    $($step.Name)"
 		if ($step.Name -ne 'import') {
-			$output -split "`n" | Where-Object { $_ -match '^(Scripts|Tests|Passing Tests|Failing Tests|Asserts)\s|All tests passed|BOT RUN|CHECK OK' } | ForEach-Object { Write-Host "      $_" }
+			$output -split "`n" | Where-Object { $_ -match '^(Scripts|Tests|Passing Tests|Failing Tests|Asserts)\s|All tests passed|BOT RUN|CONQUEST BOT|CHECK OK' } | ForEach-Object { Write-Host "      $_" }
 		}
 	}
 }
