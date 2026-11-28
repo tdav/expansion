@@ -1,6 +1,19 @@
 extends "res://tools/perf_polish.gd"
 ## Замер FPS как perf_polish, но на Balance.MAX_STARS звёздах с 6 ИИ Hard. Лог — build/perf_polish.log.
 ##   godot --path . -s tools/run_node.gd -- res://tools/perf_200.gd   (PERF_FOG=off — без тумана, PERF_TEAMS=3v3 — команды)
+## PERF_PROD=on — на всех звёздах производство 3-го уровня; PERF_ZOOM=0.6 — держать зум (от 0.6 вид полный, без LOD).
+
+
+func _keep_local_alive() -> void:
+	super()
+	if OS.get_environment("PERF_PROD") == "on":
+		for star: StarState in game.sim.stars:
+			star.upgrade = StarState.Upgrade.PROD
+			star.upgrade_level = Balance.UPGRADE_COST.size() - 1
+	var zoom := OS.get_environment("PERF_ZOOM").to_float()
+	if zoom > 0.0:
+		game.camera.user_moved = true
+		game.camera.zoom = Vector2.ONE * zoom
 
 
 func _start_game() -> void:
