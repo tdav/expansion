@@ -35,6 +35,11 @@ const FOG_MIN_STARS := 100  # туман «авто» включается на 
 # Значения генератора по умолчанию по числу игроков: звёзд и размер карты (индекс MapGen.SIZES)
 const DEFAULT_STARS := {2: 20, 3: 20, 4: 24, 5: 32, 6: 40}
 const DEFAULT_MAP_SIZE := {2: 1, 3: 1, 4: 1, 5: 2, 6: 2}
+# Завоевание: созвездий в галактике, звёзд в бою за созвездие, раскладок MapGen на бой
+const CONQUEST_CONSTELLATIONS := 1000
+const CONQUEST_STARS_MIN := 100
+const CONQUEST_STARS_MAX := 200
+const CONQUEST_MAP_ATTEMPTS := 5
 
 
 static func cap(star: StarState) -> float:
