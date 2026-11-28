@@ -240,7 +240,14 @@ func restart() -> void:
 
 
 func to_menu() -> void:
-	if menu_sink.is_valid():
+	var galaxy := ConquestService.galaxy
+	if mode == SceneRouter.Mode.CONQUEST and galaxy != null and galaxy.outcome() != Galaxy.Outcome.RUNNING:
+		# сдача закончила партию: в меню мимо «Итога партии» не уходим (next_sink задан в finish)
+		if next_sink.is_valid():
+			next_sink.call()
+		else:
+			SceneRouter.goto_scene(ConquestService.RESULT_SCENE)
+	elif menu_sink.is_valid():
 		menu_sink.call()
 	elif mode == SceneRouter.Mode.CONQUEST:
 		SceneRouter.goto_scene(ConquestService.MENU_SCENE)
@@ -319,9 +326,12 @@ func finish(winner_id: int) -> void:
 	Events.game_over.emit(local_player_id if won else winner_id)
 	if mode == SceneRouter.Mode.CONQUEST:
 		# итог пишется до показа панели: закрытие окна на ней не повторит бой
-		ConquestService.finish_battle(won)
+		var galaxy := ConquestService.galaxy
+		# бой без подготовленной атаки (отладка, тесты сцены) записывать некуда
+		if galaxy != null and not galaxy.pending.is_empty():
+			ConquestService.finish_battle(won)
 		if next_sink.is_null():
-			var over := ConquestService.galaxy.outcome() != Galaxy.Outcome.RUNNING
+			var over := galaxy != null and galaxy.outcome() != Galaxy.Outcome.RUNNING
 			next_sink = SceneRouter.goto_scene.bind(
 					ConquestService.RESULT_SCENE if over else ConquestService.GALAXY_SCENE)
 	var moves := sim.moves_of(local_player_id)

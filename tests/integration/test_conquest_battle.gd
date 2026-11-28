@@ -183,6 +183,52 @@ func test_menu_button_surrenders_then_leaves() -> void:
 	assert_true(ConquestService.galaxy.pending.is_empty())
 
 
+func test_menu_after_party_ending_surrender_leads_to_result() -> void:
+	# у игрока одно созвездие, на него нападает ИИ 2: сдача на защите кончает партию
+	var galaxy := ConquestService.galaxy
+	var own := galaxy.owned_by(1)
+	for id: int in own.slice(1):
+		galaxy.constellations[id - 1].owner = 0
+	var game := _battle(true)
+	var trail: Array[String] = []
+	game.menu_sink = func() -> void: trail.append("меню")
+	game.next_sink = func() -> void: trail.append("итог")
+	game.set_paused(true, true)
+	_press(game.pause_menu, "В меню")
+	_press(_dialog(game), "Сдаться")
+	assert_eq(galaxy.outcome(), Galaxy.Outcome.LOST)
+	assert_eq(trail, ["итог"] as Array[String], "после проигрыша партии — экран «Итог партии», а не меню")
+
+
+func test_menu_without_party_end_still_goes_to_menu() -> void:
+	var game := _battle()
+	var trail: Array[String] = []
+	game.menu_sink = func() -> void: trail.append("меню")
+	game.next_sink = func() -> void: trail.append("итог")
+	game.to_menu()
+	assert_eq(trail, ["меню"] as Array[String])
+
+
+func test_result_panel_without_prepared_attack() -> void:
+	# бой завоевания открыт напрямую: атаки нет, галактики нет — панель не падает
+	var galaxy := ConquestService.galaxy
+	ConquestService.galaxy = null
+	ConquestService.last_battle = {}
+	var params := MapGen.Params.new()
+	params.seed = 5
+	params.player_count = 2
+	var game: Game = SCENE.instantiate()
+	add_child_autofree(game)
+	game.setup(MapGen.generate(params), SceneRouter.Mode.CONQUEST, {"local_player_id": 1})
+	game.set_process(false)
+	game.finish(game.local_player_id)
+	assert_eq(game.result_panel.title.text, "Победа!")
+	assert_eq(_buttons(game.result_panel), PackedStringArray(["К галактике"]))
+	game.result_panel.open(false, 0, 1.0, 1, 0.0)
+	assert_eq(game.result_panel.title.text, "Поражение")
+	ConquestService.galaxy = galaxy
+
+
 func test_fog_follows_option() -> void:
 	assert_not_null(_battle(false, Visibility.Mode.ON).fog)
 	ConquestService.galaxy.pending = {}

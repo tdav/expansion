@@ -1,15 +1,19 @@
 class_name GalaxyView extends Node2D
 ## Карта галактики «Завоевания»: 1000 созвездий и линии без узла на созвездие.
-## Два холста: базовый (_draw этого узла) — линии, владения, точки, названия; он перерисовывается
-## только при смене масштаба или владельцев. Слой эффектов (fx) — подсветка целей, наведение, выбор,
-## стрелка атаки, волна захвата, «отбито»; он дешёвый и перерисовывается каждый кадр, пока что-то движется.
+## Три холста: базовый (_draw этого узла) — линии, владения, точки; он перерисовывается только при смене
+## масштаба или владельцев. Названия (names) записываются один раз шрифтом MSDF: масштаб камеры не
+## растеризует глифы заново (иначе — рывок кадра на 20–90 мс), появляются они плавно через modulate.
+## Слой эффектов (fx) — подсветка целей, наведение, выбор, стрелка атаки, волна захвата, «отбито»;
+## он дешёвый и перерисовывается каждый кадр, пока что-то движется.
+## Своя территория читается и на вписанной галактике: свои точки крупнее всех, под ними — широкая
+## мягкая заливка области; нейтральные приглушены.
 ## Отношение к игроку (id 1) видно не только по цвету, но и по форме: свои — круг, союзные — ромб,
 ## вражеские — квадрат, нейтральные — точка. В режиме для дальтоников поверх — метка владельца (Palette).
 ##
 ## Контракт: bind(galaxy), signal picked(id) (-1 — щелчок мимо созвездий), var selected, var highlighted,
 ##   play_capture(id, owner), play_repelled(id), play_attack(from_id, to_id).
 ## Сверх контракта: camera (CameraRig, задаёт экран), signal played (анимация захвата/«отбито» закончилась),
-##   fly_to(id, zoom), at(world) -> id, refresh(), clear_attack().
+##   fly_to(id, zoom), fly_to_area(ids, zoom_max), at(world) -> id, refresh(), clear_attack(), names.
 
 signal picked(constellation_id: int)
 signal played
@@ -23,12 +27,20 @@ const NEUTRAL_RADIUS := 5.0  # px мира при масштабе 1
 const OWNED_RADIUS := 11.0
 const NEUTRAL_MIN_PX := 2.6  # px экрана: при вписанной галактике точки не исчезают
 const OWNED_MIN_PX := 5.0
-const LANE_COLOR := Color(0.45, 0.6, 0.95, 0.24)
+const OWN_MIN_PX := 7.5  # свои крупнее чужих: видны с первого взгляда
+const NEUTRAL_ALPHA := 0.55  # нейтральные приглушены, чтобы владения читались
+const LANE_COLOR := Color(0.45, 0.6, 0.95, 0.15)
 const LANE_PX := 1.2
 const OWNED_LANE_PX := 2.6
 const TERRITORY_RADIUS := 78.0  # px мира: мягкое пятно владения вокруг созвездия
-const TERRITORY_ALPHA := 0.26
-const TERRITORY_MIN_PX := 26.0  # px экрана: владения различимы и на вписанной галактике
+const TERRITORY_ALPHA := 0.3
+const TERRITORY_MIN_PX := 34.0  # px экрана: владения различимы и на вписанной галактике
+const OWN_GLOW_ALPHA := 0.45
+const OWN_REGION := 2.6  # во сколько раз шире пятна — заливка своей области
+const OWN_REGION_ALPHA := 0.13
+const NAME_FADE := 0.2  # с, проявление и скрытие названий
+const AREA_PAD := 3.0  # созвездий запаса вокруг области при перелёте к ней
+const AREA_REACH := 9.0  # созвездий: радиус скопления владений, которое камера берёт в кадр
 const NAME_ZOOM := 0.75  # названия видны от этого масштаба
 const NAME_SIZE := 14  # px мира
 const MARK_MIN_PX := 6.0  # метка дальтоников рисуется, когда точка не меньше стольких px экрана
@@ -43,6 +55,7 @@ const PICK_PX := 14.0
 const DRAG_PX := 6.0
 
 static var textures: Array[ImageTexture] = []
+static var name_font: FontVariation  # Exo 2 в MSDF: чёткий при любом масштабе без новой растеризации
 
 var galaxy: Galaxy
 var camera: CameraRig
@@ -68,6 +81,8 @@ var hover_mix: float = 0.0
 var select_mix: float = 0.0
 var clock: float = 0.0
 var fx: Node2D = Node2D.new()
+var names: Node2D = Node2D.new()
+var names_warm: bool = false  # первый кадр названия рисуются прозрачными: глифы готовятся заранее
 var positions: PackedVector2Array = PackedVector2Array()
 var name_widths: PackedFloat32Array = PackedFloat32Array()
 var lane_points: PackedVector2Array = PackedVector2Array()  # линии не между созвездиями одного владельца
@@ -86,11 +101,22 @@ var dragging: bool = false
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	fx.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	names.modulate.a = 0.0
+	names.draw.connect(_draw_names)
+	add_child(names)
 	fx.draw.connect(_draw_fx)
 	add_child(fx)
 	if textures.is_empty():
 		for shape: int in Shape.size():
 			textures.append(_bake(shape))
+	if name_font == null:
+		var file := Palette.FONT_FILE.duplicate() as FontFile
+		file.multichannel_signed_distance_field = true
+		file.msdf_size = 48
+		file.msdf_pixel_range = 32  # не меньше удвоенной обводки в единицах msdf_size
+		name_font = FontVariation.new()
+		name_font.base_font = file
+		name_font.variation_opentype = palette.font.variation_opentype
 
 
 func bind(source: Galaxy) -> void:
@@ -99,7 +125,7 @@ func bind(source: Galaxy) -> void:
 	name_widths = PackedFloat32Array()
 	for c: Galaxy.Constellation in galaxy.constellations:
 		positions.append(c.pos)
-		name_widths.append(palette.font.get_string_size(c.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_SIZE).x)
+		name_widths.append(name_font.get_string_size(c.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_SIZE).x)
 	refresh()
 
 
@@ -117,6 +143,7 @@ func refresh() -> void:
 			lane_points.append_array([positions[link.x - 1], positions[link.y - 1]])
 	highlighted = highlighted
 	queue_redraw()
+	names.queue_redraw()
 
 
 func zoom_level() -> float:
@@ -135,7 +162,9 @@ func shape_of(owner: int) -> Shape:
 ## Радиус точки в px мира: не меньше заданного числа px экрана при любом масштабе.
 func radius_of(owner: int) -> float:
 	var zoom := zoom_level()
-	return maxf(OWNED_RADIUS, OWNED_MIN_PX / zoom) if owner != 0 else maxf(NEUTRAL_RADIUS, NEUTRAL_MIN_PX / zoom)
+	if owner == 0:
+		return maxf(NEUTRAL_RADIUS, NEUTRAL_MIN_PX / zoom)
+	return maxf(OWNED_RADIUS, (OWN_MIN_PX if owner == 1 else OWNED_MIN_PX) / zoom)
 
 
 ## Созвездие под точкой мира или -1.
@@ -153,6 +182,39 @@ func at(world: Vector2) -> int:
 
 ## Плавный перелёт камеры к созвездию; ручное управление прерывает его.
 func fly_to(constellation_id: int, zoom: float) -> void:
+	_fly(positions[constellation_id - 1], zoom, FLY_TIME)
+
+
+## Перелёт к области созвездий (свои владения) между панелями, но не ближе zoom_max. Владения бывают
+## разбросаны по краям галактики — тогда в кадр берётся самое плотное скопление: созвездия в пределах
+## AREA_REACH от того, у кого больше всего соседей-своих в этом радиусе.
+## ponytail: O(n²) по своим созвездиям — до тысячи точек это доли миллисекунды раз в ход.
+func fly_to_area(ids: PackedInt32Array, zoom_max: float) -> void:
+	if ids.is_empty() or camera == null:
+		return
+	var reach := Galaxy.SPACING * AREA_REACH
+	var home := ids[0]
+	var best := -1
+	for id: int in ids:
+		var near := 0
+		for other: int in ids:
+			if positions[id - 1].distance_to(positions[other - 1]) <= reach:
+				near += 1
+		if near > best:
+			best = near
+			home = id
+	var area := Rect2(positions[home - 1], Vector2.ZERO)
+	for id: int in ids:
+		if positions[home - 1].distance_to(positions[id - 1]) <= reach:
+			area = area.expand(positions[id - 1])
+	area = area.grow(Galaxy.SPACING * AREA_PAD)
+	var zoom := minf(camera.fit_zoom(area), zoom_max)
+	# центр — между панелями HUD, как у CameraRig.fly_to_fit
+	_fly(area.get_center() + Vector2(0.0, (CameraRig.HUD_BOTTOM - CameraRig.HUD_TOP) / 2.0 / zoom), zoom,
+			FLY_TIME * 1.5)
+
+
+func _fly(world: Vector2, zoom: float, time: float) -> void:
 	if camera == null:
 		return
 	if flight != null:
@@ -160,9 +222,9 @@ func fly_to(constellation_id: int, zoom: float) -> void:
 	camera.user_moved = true
 	camera.anchored = false
 	flight = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	flight.tween_property(camera, "target_position", positions[constellation_id - 1], FLY_TIME)
+	flight.tween_property(camera, "target_position", world, time)
 	flight.tween_property(camera, "target_zoom", clampf(zoom, camera.fit_zoom(Rect2(Vector2.ZERO, galaxy.map_size)),
-			CameraRig.ZOOM_MAX), FLY_TIME)
+			CameraRig.ZOOM_MAX), time)
 
 
 func play_attack(from_id: int, to_id: int) -> void:
@@ -204,6 +266,10 @@ func _process(delta: float) -> void:
 	# точки и линии держат размер в px экрана: при зуме базовый холст перерисовывается
 	if absf(zoom_level() - drawn_zoom) > drawn_zoom * 0.015:
 		queue_redraw()
+	var shown := 1.0 if zoom_level() >= NAME_ZOOM else 0.0
+	names.modulate.a = move_toward(names.modulate.a, shown, delta / NAME_FADE)
+	names.visible = names.modulate.a > 0.0 or not names_warm
+	names_warm = true
 	if not highlighted.is_empty() or selected != -1 or hovered != -1 or not attack.is_empty() or not effects.is_empty():
 		fx.queue_redraw()
 
@@ -262,32 +328,49 @@ func _draw() -> void:
 	drawn_zoom = zoom
 	var glow := textures[Shape.GLOW]
 	var spread := maxf(TERRITORY_RADIUS, TERRITORY_MIN_PX / zoom)
+	# своя область: широкие пятна сливаются в мягкую заливку под владениями
+	var region := spread * OWN_REGION
+	for c: Galaxy.Constellation in galaxy.constellations:
+		if c.owner == 1:
+			draw_texture_rect(glow, Rect2(c.pos - Vector2.ONE * region, Vector2.ONE * region * 2.0),
+					false, Color(palette.color_of(1), OWN_REGION_ALPHA))
 	for c: Galaxy.Constellation in galaxy.constellations:
 		if c.owner != 0:
 			draw_texture_rect(glow, Rect2(c.pos - Vector2.ONE * spread, Vector2.ONE * spread * 2.0),
-					false, Color(palette.color_of(c.owner), TERRITORY_ALPHA))
+					false, Color(palette.color_of(c.owner), OWN_GLOW_ALPHA if c.owner == 1 else TERRITORY_ALPHA))
 	draw_multiline(lane_points, LANE_COLOR, LANE_PX / zoom, true)
 	if not owned_points.is_empty():
 		draw_multiline_colors(owned_points, owned_colors, OWNED_LANE_PX / zoom, true)
-	var neutral_half := radius_of(0) / SHAPE_EXTENT
-	var owned_half := radius_of(1) / SHAPE_EXTENT
-	for c: Galaxy.Constellation in galaxy.constellations:
-		var half := owned_half if c.owner != 0 else neutral_half
-		var color := palette.color_of(c.owner)
-		draw_texture_rect(textures[shape_of(c.owner)], Rect2(c.pos - Vector2.ONE * half, Vector2.ONE * half * 2.0),
-				false, color.lightened(0.15) if c.owner != 0 else Color(color, 0.85))
-	if palette.colorblind and radius_of(1) * zoom >= MARK_MIN_PX:
+	# нейтральные снизу, чужие над ними, свои поверх всех
+	for layer: int in [0, 2, 1]:  # 0 — нейтральные, 2 — все чужие, 1 — свои
+		for c: Galaxy.Constellation in galaxy.constellations:
+			if mini(c.owner, 2) != layer:
+				continue
+			var half := radius_of(c.owner) / SHAPE_EXTENT
+			var color := palette.color_of(c.owner)
+			draw_texture_rect(textures[shape_of(c.owner)], Rect2(c.pos - Vector2.ONE * half, Vector2.ONE * half * 2.0),
+					false, color.lightened(0.15) if c.owner != 0 else Color(color, NEUTRAL_ALPHA))
+	if palette.colorblind and radius_of(2) * zoom >= MARK_MIN_PX:
 		for c: Galaxy.Constellation in galaxy.constellations:
 			if c.owner != 0:
-				palette.draw_mark(self, c.owner, c.pos, radius_of(1) * 0.42)
-	if zoom >= NAME_ZOOM:
-		for c: Galaxy.Constellation in galaxy.constellations:
-			# ниже колец наведения и выбора: они в px экрана, название — в px мира
-			var spot := c.pos + Vector2(-name_widths[c.id - 1] / 2.0, radius_of(c.owner) + 14.0 / zoom + NAME_SIZE)
-			draw_string_outline(palette.font, spot, c.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_SIZE, 4,
-					Color(UiTheme.BACKGROUND, 0.85))
-			draw_string(palette.font, spot, c.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_SIZE,
-					Color(UiTheme.TEXT, 0.9 if c.owner != 0 else 0.6))
+				palette.draw_mark(self, c.owner, c.pos, radius_of(c.owner) * 0.42)
+
+
+## Названия в px мира, записываются один раз; видны от NAME_ZOOM, где радиусы точек от масштаба не зависят.
+func _draw_names() -> void:
+	if galaxy == null:
+		return
+	# глифы подписей захвата и «отбито» готовятся вместе с названиями, а не посреди анимации
+	names.draw_string(name_font, galaxy.map_size / 2.0, "Захвачено Отбито", HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_SIZE,
+			Color(UiTheme.TEXT, 0.0))
+	for c: Galaxy.Constellation in galaxy.constellations:
+		# ниже колец наведения и выбора
+		var spot := c.pos + Vector2(-name_widths[c.id - 1] / 2.0,
+				(OWNED_RADIUS if c.owner != 0 else NEUTRAL_RADIUS) + 16.0 + NAME_SIZE)
+		names.draw_string_outline(name_font, spot, c.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_SIZE, 4,
+				Color(UiTheme.BACKGROUND, 0.85))
+		names.draw_string(name_font, spot, c.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_SIZE,
+				Color(UiTheme.TEXT, 0.9 if c.owner != 0 else 0.6))
 
 
 func _draw_fx() -> void:
@@ -406,12 +489,12 @@ func _draw_caption(p: Vector2, text: String, color: Color, k: float, px: float) 
 	var size := int(20.0 * px)
 	if size < 2:
 		return
-	var width := palette.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+	var width := name_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
 	var spot := p + Vector2(-width / 2.0, -radius_of(1) - (30.0 + 24.0 * k) * px)
 	var alpha := clampf(k * 6.0, 0.0, 1.0) * clampf((1.0 - k) * 3.0, 0.0, 1.0)
-	fx.draw_string_outline(palette.font, spot, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, int(5.0 * px),
+	fx.draw_string_outline(name_font, spot, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, int(5.0 * px),
 			Color(UiTheme.BACKGROUND, 0.9 * alpha))
-	fx.draw_string(palette.font, spot, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, Color(color, alpha))
+	fx.draw_string(name_font, spot, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, Color(color, alpha))
 
 
 ## Текстура формы: тёмное тело, светлый обод и мягкий ореол (окрашивается modulate); GLOW — пятно света.
