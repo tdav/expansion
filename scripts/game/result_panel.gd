@@ -1,5 +1,6 @@
 class_name ResultPanel extends CanvasLayer
 ## Окно победы или поражения: ★ загораются по очереди, Enter — главная кнопка, R — ещё раз.
+## В «Завоевании» одна кнопка — game.next_sink («К галактике» или «Итог партии»).
 
 const STAR_DELAY := 0.45
 
@@ -55,8 +56,10 @@ func _init(owner_game: Game) -> void:
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	# главная кнопка — крайняя справа
-	row.add_child(Hud.make_button("Меню", game.to_menu))
-	row.add_child(Hud.make_button("Ещё раз (R)", game.restart))
+	for item: Array in [["Меню", game.to_menu], ["Ещё раз (R)", game.restart]]:
+		var button := Hud.make_button(item[0], item[1])
+		button.visible = game.mode != SceneRouter.Mode.CONQUEST
+		row.add_child(button)
 	next_button = Hud.make_button("Дальше (Enter)", func() -> void: game.next_sink.call())
 	row.add_child(next_button)
 
@@ -65,7 +68,9 @@ func open(won: bool, stars: int, time_s: float, moves: int, delay: float, winner
 	title.text = "Победа!" if won else "Поражение"
 	summary.text = "Время %s    Ходов: %d" % [Hud.format_time(time_s), moves]
 	var sim := game.sim
-	if sim.has_teams() and winner_id != -1:
+	var conquest := game.mode == SceneRouter.Mode.CONQUEST
+	# в завоевании команды боя служебные (нападение/защита) — их не перечисляем
+	if sim.has_teams() and winner_id != -1 and not conquest:
 		title.text = "Победа команды %d" % sim.team_of(winner_id)
 		var lines: PackedStringArray = ["Вы победили" if won else "Вы проиграли"]
 		for team: int in range(1, Balance.MAX_TEAMS + 1):
@@ -77,6 +82,15 @@ func open(won: bool, stars: int, time_s: float, moves: int, delay: float, winner
 		lines.append(summary.text)
 		summary.text = "\n".join(lines)
 	next_button.visible = won and game.next_sink.is_valid()
+	if conquest:
+		# итог уже записан: last_battle — об этом бое
+		if ConquestService.last_battle.captured:
+			title.text = "Созвездие захвачено" if won else "Созвездие потеряно"
+		else:
+			title.text = "Созвездие удержано" if won else "Атака отбита"
+		var over := ConquestService.galaxy.outcome() != Galaxy.Outcome.RUNNING
+		next_button.text = "Итог партии" if over else "К галактике"
+		next_button.visible = true
 	# без целей (случайная битва, сеть) звёзды не из чего набирать — ряд не рисуем
 	star_row.visible = not game.level.challenges.is_empty()
 	lit = [0.0, 0.0, 0.0]
