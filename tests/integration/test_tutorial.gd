@@ -83,8 +83,6 @@ func _pass_five_steps() -> void:
 	_key(KEY_Q)
 	await _expect_step(4)
 
-	_key(KEY_EQUAL)
-	await _expect_step(4)
 	_key(KEY_SPACE)
 	await _expect_step(4)  # пауза ещё не снята
 	_key(KEY_SPACE)

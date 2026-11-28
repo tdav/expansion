@@ -34,8 +34,10 @@ var seed_box := SpinBox.new()
 var size_option := OptionButton.new()
 var special_option := OptionButton.new()
 var fog_option := OptionButton.new()
+var speed_option: OptionButton = speed_choice()  # только у хоста: клиенты идут в его темпе
 var team_option := OptionButton.new()
 var team_label := Label.new()
+var speed_label := Label.new()
 var file_button: Button
 var file_dialog := FileDialog.new()
 var slot_list := VBoxContainer.new()
@@ -117,7 +119,8 @@ func start() -> void:
 	# партия меняет игроков уровня — отдаём копию, карта комнаты остаётся прежней
 	var copy := LevelIO.parse(LevelIO.to_json(level))
 	if copy["ok"]:
-		NetSession.start_match(copy["level"] as LevelData, slots, fog_option.selected as Visibility.Mode)
+		NetSession.start_match(copy["level"] as LevelData, slots, fog_option.selected as Visibility.Mode,
+				speed_option.selected)
 
 
 ## Карта по параметрам генератора или из файла; вызывается только у хоста.
@@ -300,6 +303,10 @@ func _build_room() -> void:
 	team_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	team_option.item_selected.connect(update_map.unbind(1))
 	fog_grid.add_child(team_option)
+	speed_label.text = "Скорость"
+	fog_grid.add_child(speed_label)
+	speed_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fog_grid.add_child(speed_option)
 
 	file_button = button(column, "Выбрать файл…", func() -> void: file_dialog.popup_centered(Vector2i(900, 600)))
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -362,6 +369,8 @@ func _on_room_changed() -> void:
 	map_grid.visible = host
 	team_label.visible = host
 	team_option.visible = host
+	speed_label.visible = host
+	speed_option.visible = host
 	file_button.visible = false
 	if host:
 		if level == null:

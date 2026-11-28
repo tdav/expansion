@@ -6,14 +6,15 @@ extends Node
 ##   var path = "user://conquest.json" (тесты подменяют), galaxy: Galaxy (null — партии нет),
 ##   var last_battle = {} или {"attacker": int, "target": int, "captured": bool} — для анимации на экране галактики
 ##   has_save(), load_data() (негодный файл → galaxy = null), save() (через path + ".tmp" и rename),
-##   new_galaxy(seed, member_count, teams, difficulty, special_stars, fog) — создаёт и сохраняет,
+##   new_galaxy(seed, member_count, teams, difficulty, special_stars, fog, speed = GAME_SPEED_DEFAULT) — создаёт и сохраняет,
 ##   delete_save() — файл удалён, galaxy = null,
 ##   start_battle(target_id) — begin_attack → save → enter_battle,
 ##   enter_battle() — по pending: MapGen.generate → SceneRouter.goto_game(level, Mode.CONQUEST, options),
 ##   player_attacks() — участник 1 на стороне нападающего в pending,
 ##   finish_battle(player_side_won) — resolve → last_battle → save; при конце партии файл удаляется, galaxy остаётся.
 ## Игрок боя с id i + 1 — участник галактики battle_members()[i]; человек (id 1) всегда первый.
-## options боя: {"fog": galaxy.fog, "local_player_id": 1, "names": {"<id игрока боя>": "ИИ <id участника>"}}.
+## options боя: {"fog": galaxy.fog, "local_player_id": 1, "names": {"<id игрока боя>": "ИИ <id участника>"},
+##   "speed": Balance.GAME_SPEEDS[galaxy.speed]} — скорость одна на все бои партии.
 
 const MENU_SCENE := "res://scenes/menus/Conquest.tscn"
 const SETUP_SCENE := "res://scenes/menus/ConquestSetup.tscn"
@@ -64,8 +65,9 @@ func save() -> void:
 
 @warning_ignore("shadowed_global_identifier")
 func new_galaxy(seed: int, member_count: int, teams: PackedInt32Array,
-		difficulty: PlayerState.Difficulty, special_stars: int, fog: int) -> void:
-	galaxy = Galaxy.create(seed, member_count, teams, difficulty, special_stars, fog)
+		difficulty: PlayerState.Difficulty, special_stars: int, fog: int,
+		speed: int = Balance.GAME_SPEED_DEFAULT) -> void:
+	galaxy = Galaxy.create(seed, member_count, teams, difficulty, special_stars, fog, speed)
 	last_battle = {}
 	save()
 
@@ -97,7 +99,8 @@ func enter_battle() -> void:
 	for i: int in fighters.size():
 		if fighters[i] != 1:
 			names[str(i + 1)] = "ИИ %d" % fighters[i]
-	SceneRouter.goto_game(level, SceneRouter.Mode.CONQUEST, {"fog": galaxy.fog, "local_player_id": 1, "names": names})
+	SceneRouter.goto_game(level, SceneRouter.Mode.CONQUEST, {"fog": galaxy.fog, "local_player_id": 1, "names": names,
+			"speed": Balance.GAME_SPEEDS[galaxy.speed]})
 
 
 func player_attacks() -> bool:

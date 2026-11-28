@@ -128,7 +128,8 @@ func test_start_battle_saves_pending_before_scene_change() -> void:
 	var scene := get_tree().current_scene
 	assert_not_null(scene)
 	assert_eq(scene.get("mode"), SceneRouter.Mode.CONQUEST)
-	assert_eq(scene.get("options"), {"fog": Visibility.Mode.ON, "local_player_id": 1, "names": {"2": "ИИ 3"}})
+	assert_eq(scene.get("options"), {"fog": Visibility.Mode.ON, "local_player_id": 1, "names": {"2": "ИИ 3"},
+			"speed": Balance.GAME_SPEEDS[Balance.GAME_SPEED_DEFAULT]})
 	var level: LevelData = scene.get("level")
 	assert_eq(level.stars.size(), galaxy.constellations[target - 1].stars)
 	assert_eq(level.players.size(), 2)

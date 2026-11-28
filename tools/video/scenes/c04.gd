@@ -14,7 +14,7 @@ func play() -> void:
 	await at(1)
 	mark(0, 5.0, "гарнизон остаётся, новые корабли летят")
 	await move(Vector2(700, 180), 0.5)
-	game.set_speed(1.5)
+	game.sim.game_speed = 1.5  # ускорение ролика, а не выбор игрока
 	await at(2)
 	await drag(1, 3, MOUSE_BUTTON_RIGHT, 1.2)
 	caption("Тыл снабжает передовую", 3.5)

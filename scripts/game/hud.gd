@@ -5,8 +5,7 @@ var game: Game
 var root: Control = Control.new()
 var timer_label: Label
 var moves_label: Label
-var speed_label: Label
-var speed_slider: HSlider = HSlider.new()
+var speed_label: Label  # скорость выбрана перед боем: только подпись, без ползунка
 var paused_label: Label
 var forces: Control = Control.new()
 var pct_buttons: Array[Button] = []
@@ -96,21 +95,7 @@ func _init(owner_game: Game) -> void:
 	forces.draw.connect(_draw_forces)
 	row.add_child(forces)
 
-	var speed_row := HBoxContainer.new()
-	speed_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speed_row.add_theme_constant_override("separation", 12)
-	bottom.add_child(speed_row)
-	speed_label = _label(speed_row, "Скорость 1.00×")
-	speed_label.custom_minimum_size.x = 170.0
-	speed_slider.min_value = Balance.GAME_SPEED_MIN
-	speed_slider.max_value = Balance.GAME_SPEED_MAX
-	speed_slider.step = Balance.GAME_SPEED_STEP
-	speed_slider.value = 1.0
-	speed_slider.focus_mode = Control.FOCUS_NONE
-	speed_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	speed_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	speed_slider.value_changed.connect(func(value: float) -> void: game.set_speed(value))
-	speed_row.add_child(speed_slider)
+	speed_label = _label(bottom, "")
 
 	paused_label = _label(root, "ПАУЗА — Space, чтобы продолжить")
 	paused_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 70)
@@ -131,8 +116,7 @@ func refresh() -> void:
 	moves_label.text = "Ходы: %d" % sim.moves_of(game.local_player_id)
 	for i: int in pct_buttons.size():
 		pct_buttons[i].set_pressed_no_signal(Balance.SEND_PCTS[i] == game.send_pct)
-	speed_label.text = "Скорость %.2f×" % sim.game_speed
-	speed_slider.set_value_no_signal(sim.game_speed)
+	speed_label.text = "Скорость: %s" % Balance.GAME_SPEED_TITLES[Balance.speed_index(sim.game_speed)]
 	paused_label.visible = game.state == Game.State.PAUSED and not game.pause_menu.visible
 	forces.queue_redraw()
 

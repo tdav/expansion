@@ -7,7 +7,7 @@ const UI_SCALE_MIN := 1.0
 const UI_SCALE_MAX := 1.5
 ## Сохраняемые поля.
 const KEYS: Array[String] = ["master_volume", "music_volume", "sfx_volume", "fullscreen", "vsync",
-		"ui_scale", "colorblind", "skin", "player_name", "last_server"]
+		"ui_scale", "colorblind", "skin", "player_name", "last_server", "game_speed"]
 
 var local_player_id: int = 1
 
@@ -33,6 +33,10 @@ var colorblind: bool = false
 var skin: StringName = &"default"
 var player_name: String = "Игрок"
 var last_server: String = ""
+## Индекс в Balance.GAME_SPEEDS: последняя выбранная перед боем скорость.
+var game_speed: int = Balance.GAME_SPEED_DEFAULT:
+	set(value):
+		game_speed = clampi(value, 0, Balance.GAME_SPEEDS.size() - 1)
 
 
 func _ready() -> void:

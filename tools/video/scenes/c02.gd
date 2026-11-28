@@ -63,15 +63,7 @@ func play() -> void:
 	key(&"camera_home", "Home — общий вид")
 	await at(5)
 	mark(game.hud.speed_label, 5.5)
-	for i: int in 6:
-		key(&"speed_up", "Клавиша «+» — быстрее", 1.0)
-		await wait(0.3)
-	await at(5, 0.5)
-	for i: int in 8:
-		key(&"speed_down", "Клавиша «−» — медленнее", 1.0)
-		await wait(0.15)
-	await at(5, 0.82)
-	key(&"speed_reset", "Клавиша F — обычная скорость")
+	caption("Скорость выбирается перед боем и в бою не меняется", 5.0)
 	await at(6)
 	key(&"pause", "Пробел — тактическая пауза", 2.2)
 	await at(6, 0.45)

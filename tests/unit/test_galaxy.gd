@@ -278,6 +278,21 @@ func test_roundtrip_dict_equal() -> void:
 	assert_eq(restored.seed, 9007199254740993, "seed больше 2^53 не теряется в JSON")
 
 
+func test_speed_saved_and_optional() -> void:
+	var fast := Galaxy.create(7, 3, PackedInt32Array(), NORMAL, FEW, AUTO, 2)
+	assert_eq(fast.speed, 2)
+	var data: Dictionary = JSON.parse_string(JSON.stringify(fast.to_dict()))
+	assert_eq(Galaxy.from_dict(data).speed, 2)
+	assert_eq(_make(7, 3).speed, Balance.GAME_SPEED_DEFAULT, "по умолчанию — «Нормальная»")
+	data.erase("speed")
+	var old := Galaxy.from_dict(data)
+	assert_not_null(old, "сохранение без поля скорости открывается")
+	assert_eq(old.speed, Balance.GAME_SPEED_DEFAULT)
+	for broken: Variant in [-1, Balance.GAME_SPEEDS.size(), "1", 0.5]:
+		data["speed"] = broken
+		assert_null(Galaxy.from_dict(data), str(broken))
+
+
 func test_pending_survives_reload() -> void:
 	var galaxy := _make(14, 3)
 	assert_true(galaxy.begin_attack(galaxy.targets(1)[0]))

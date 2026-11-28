@@ -26,7 +26,9 @@ func _open(path: String, first_step: int) -> void:
 		game.queue_free()
 	game = GAME.instantiate()
 	add_child(game)
-	game.setup(loaded["level"], SceneRouter.Mode.TUTORIAL, {"local_player_id": 1})
+	# обучение всегда на «Нормальной», выбор игрока сюда не действует
+	game.setup(loaded["level"], SceneRouter.Mode.TUTORIAL,
+			{"local_player_id": 1, "speed": Balance.GAME_SPEEDS[Balance.GAME_SPEED_DEFAULT]})
 	# «Заново» из паузы должно вернуть обучение, а не обычную партию.
 	game.restart_sink = SceneRouter.goto_scene.bind(SCENE)
 	controller = TutorialController.new(game, first_step)

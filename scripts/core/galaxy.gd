@@ -8,10 +8,11 @@ class_name Galaxy extends RefCounted
 ##   enum Outcome { RUNNING, WON, LOST }; const VERSION := 1
 ##   class Constellation: id (1..N), pos (холст, целые px), seed, stars (100..200), name, owner (0 — нейтральное)
 ##   class Member: id (1 — человек), is_ai, team (0 — без команд)
-##   var seed, difficulty, special_stars (MapGen.Specials), fog (Visibility.Mode), map_size (холст)
+##   var seed, difficulty, special_stars (MapGen.Specials), fog (Visibility.Mode), map_size (холст),
+##   speed (индекс Balance.GAME_SPEEDS — скорость всех боёв партии; W18)
 ##   var members, constellations (индекс = id - 1), links (пары id, x < y), round = 1, turn = 1 (id чей ход),
 ##   var battles = 0, pending = {} или {"attacker": int, "target": int, "seed": int}
-##   static create(seed, member_count, teams, difficulty, special_stars, fog) -> Galaxy
+##   static create(seed, member_count, teams, difficulty, special_stars, fog, speed = GAME_SPEED_DEFAULT) -> Galaxy
 ##   neighbors(id), owned_by(member_id), friendly(a, b), side_has_land(member_id), targets(member_id),
 ##   ai_target(member_id) -> -1 без целей, begin_attack(target_id) -> bool (за участника turn),
 ##   battle_members(), battle_teams() (1 — нападение, 2 — защита), battle_params() -> MapGen.Params,
@@ -19,7 +20,8 @@ class_name Galaxy extends RefCounted
 ##
 ## Формат to_dict (version 1): {"version", "seed": строка (int64 без потерь в JSON), "difficulty", "special_stars", "fog",
 ##   "map_size": [w, h], "members": [{"id", "ai", "team"}], "constellations": [{"id", "pos": [x, y], "seed", "stars",
-##   "name", "owner"}], "links": [[a, b]], "round", "turn", "battles", "pending"}.
+##   "name", "owner"}], "links": [[a, b]], "round", "turn", "battles", "pending", "speed"}.
+##   "speed" необязательное (сохранения до W18 его не знают): нет поля — Balance.GAME_SPEED_DEFAULT.
 
 enum Outcome { RUNNING, WON, LOST }
 
@@ -62,6 +64,7 @@ var difficulty: PlayerState.Difficulty
 var special_stars: int
 var fog: int
 var map_size: Vector2
+var speed: int = Balance.GAME_SPEED_DEFAULT
 var members: Array[Member] = []
 var constellations: Array[Constellation] = []
 var links: Array[Vector2i] = []
@@ -76,8 +79,10 @@ var adjacency: Array[PackedInt32Array] = []  # соседи по id - 1; стр�
 
 @warning_ignore_start("shadowed_global_identifier", "shadowed_variable")
 static func create(seed: int, member_count: int, teams: PackedInt32Array,
-		difficulty: PlayerState.Difficulty, special_stars: int, fog: int) -> Galaxy:
+		difficulty: PlayerState.Difficulty, special_stars: int, fog: int,
+		speed: int = Balance.GAME_SPEED_DEFAULT) -> Galaxy:
 	var galaxy := Galaxy.new()
+	galaxy.speed = speed
 	galaxy.seed = seed
 	galaxy.difficulty = difficulty
 	galaxy.special_stars = special_stars
@@ -404,6 +409,7 @@ func to_dict() -> Dictionary:
 		"turn": turn,
 		"battles": battles,
 		"pending": pending.duplicate(),
+		"speed": speed,
 	}
 
 
@@ -419,13 +425,15 @@ static func from_dict(data: Dictionary) -> Galaxy:
 	if not in_range.call(data.get("difficulty"), 0, PlayerState.Difficulty.size() - 1) \
 			or not in_range.call(data.get("special_stars"), 0, MapGen.Specials.size() - 1) \
 			or not in_range.call(data.get("fog"), 0, Visibility.Mode.size() - 1) \
-			or not LevelIO.is_point(data.get("map_size")):
+			or not LevelIO.is_point(data.get("map_size")) \
+			or (data.has("speed") and not in_range.call(data.get("speed"), 0, Balance.GAME_SPEEDS.size() - 1)):
 		return null
 	var galaxy := Galaxy.new()
 	galaxy.seed = (seed_text as String).to_int()
 	galaxy.difficulty = int(data.difficulty) as PlayerState.Difficulty
 	galaxy.special_stars = int(data.special_stars)
 	galaxy.fog = int(data.fog)
+	galaxy.speed = int(data.get("speed", Balance.GAME_SPEED_DEFAULT))
 	galaxy.map_size = Vector2(float(data.map_size[0]), float(data.map_size[1]))
 
 	var member_list: Variant = data.get("members")

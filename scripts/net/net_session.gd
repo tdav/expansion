@@ -160,7 +160,9 @@ func broadcast(data: Dictionary) -> void:
 
 
 ## Хост начинает партию: настраивает игроков уровня по слотам из assign_slots и рассылает старт.
-func start_match(level: LevelData, slots: Array[Dictionary], fog: Visibility.Mode = Visibility.Mode.AUTO) -> void:
+## speed — индекс Balance.GAME_SPEEDS, выбранный хостом в лобби; клиентам темп приходит в снимках ("speed").
+func start_match(level: LevelData, slots: Array[Dictionary], fog: Visibility.Mode = Visibility.Mode.AUTO,
+		speed: int = Balance.GAME_SPEED_DEFAULT) -> void:
 	var members: Dictionary = {}
 	var names: Dictionary = {}
 	for slot: Dictionary in slots:
@@ -183,7 +185,8 @@ func start_match(level: LevelData, slots: Array[Dictionary], fog: Visibility.Mod
 	broadcast(data)
 	# хост без своего слота (так его использует тест) смотрит за первым игроком
 	_launch(level, {"net_role": "host", "members": members, "fog": fog_of(data), "names": names,
-			"local_player_id": int(members.get(player_id, level.players[0].id))})
+			"local_player_id": int(members.get(player_id, level.players[0].id)),
+			"speed": Balance.GAME_SPEEDS[clampi(speed, 0, Balance.GAME_SPEEDS.size() - 1)]})
 
 
 ## Режим тумана из сообщения «старт»; без поля или с негодным значением — «авто».
