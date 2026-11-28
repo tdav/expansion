@@ -145,6 +145,7 @@ func test_result_titles_stats_and_cleanup() -> void:
 		galaxy.battles = 23
 		var screen := open(ConquestService.RESULT_SCENE)
 		assert_eq(screen.get("title"), "Галактика завоёвана" if won else "Галактика потеряна")
+		await wait_seconds(1.3)  # цифры отсчитываются от нуля
 		var texts: Array = screen.find_children("*", "Label", true, false).map(
 				func(label: Node) -> String: return (label as Label).text)
 		for expected: String in ["Раундов", "12", "Боёв", "23", "Ваших созвездий", "1" if won else "0"]:

@@ -10,6 +10,8 @@ const FADE_TIME := 0.2  # с, появление панелей и плашек
 const PLATE_HOLD := 1.4  # с, плашка смены хода на экране
 const PASS_DELAY := 1.2  # с, пропуск хода без целей
 const TARGET_ZOOM := 0.9  # масштаб, с которым камера подлетает к цели
+const OWN_ZOOM := 0.8  # не ближе этого камера показывает свои владения в начале хода
+const VEIL_TIME := 0.3  # с, проявление экрана из фона
 const ICON_SIZE := 18.0
 const STAR_WORDS: Array[String] = ["звёзд", "звезда", "звезды", "звезды", "звезды", "звёзд", "звёзд", "звёзд", "звёзд", "звёзд"]
 
@@ -35,6 +37,10 @@ var plate_row: HBoxContainer = HBoxContainer.new()
 var plate_label: Label = Label.new()
 var plate_tween: Tween
 var info_tween: Tween
+## Заслонка цвета фона: экран проявляется из неё и уходит в неё, а не меняется рывком.
+var veil: ColorRect = ColorRect.new()
+var veil_tween: Tween
+var leaving: bool = false
 
 
 func _ready() -> void:
@@ -128,11 +134,11 @@ func _build_ui() -> void:
 	action_button.theme_type_variation = &"PrimaryButton"
 	menu_button.pressed.connect(func() -> void:
 		Events.ui_click.emit()
-		SceneRouter.goto_scene(ConquestService.MENU_SCENE))
+		leave(SceneRouter.goto_scene.bind(ConquestService.MENU_SCENE)))
 	action_button.pressed.connect(func() -> void:
 		Events.ui_click.emit()
 		if action.is_valid():
-			action.call())
+			leave(action))
 
 	# плашка смены хода — по центру под верхней полосой
 	plate_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -160,12 +166,31 @@ func _build_ui() -> void:
 		tween.tween_property(bar, "position:y", bar.position.y - shift, FADE_TIME + 0.05)
 	update_counters()
 
+	veil.color = UiTheme.BACKGROUND
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(veil)
+	veil_tween = veil.create_tween()
+	veil_tween.tween_property(veil, "modulate:a", 0.0, VEIL_TIME)
+
+
+## Уход с экрана: заслонка за FADE_TIME закрывает карту, затем then (смена сцены). Повторный вызов не действует.
+func leave(then: Callable) -> void:
+	if leaving:
+		return
+	leaving = true
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	veil_tween.kill()  # экран ещё проявлялся: уход перехватывает заслонку
+	veil_tween = veil.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	veil_tween.tween_property(veil, "modulate:a", 1.0, FADE_TIME)
+	veil_tween.tween_callback(then)
+
 
 ## Начало хода участника galaxy.turn.
 func begin_turn() -> void:
 	if galaxy.outcome() != Galaxy.Outcome.RUNNING:
 		phase = Phase.IDLE
-		SceneRouter.goto_scene(ConquestService.RESULT_SCENE)
+		leave(SceneRouter.goto_scene.bind(ConquestService.RESULT_SCENE))
 		return
 	view.clear_attack()
 	view.selected = -1
@@ -173,6 +198,8 @@ func begin_turn() -> void:
 	var turn := galaxy.turn
 	if turn == 1:
 		show_plate("Раунд %d · Ваш ход" % galaxy.round)
+		# в начале своего хода камера долетает до своих владений: их видно сразу, а не среди 1000 точек
+		view.fly_to_area(galaxy.owned_by(1), OWN_ZOOM)
 		var targets := galaxy.targets(1)
 		if targets.is_empty():
 			_pass_turn("Нет созвездий для атаки — ход пропущен")
@@ -340,4 +367,4 @@ func _after(seconds: float, callback: Callable) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
-		SceneRouter.goto_scene(ConquestService.MENU_SCENE)
+		leave(SceneRouter.goto_scene.bind(ConquestService.MENU_SCENE))

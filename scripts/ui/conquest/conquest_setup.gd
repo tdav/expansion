@@ -32,7 +32,7 @@ func build() -> void:
 	column.add_child(grid)
 	# [поле, подпись, минимум, максимум, значение]
 	for spec: Array in [[players_box, "Игроков", 2, Balance.MAX_PLAYERS, DEFAULT_MEMBERS],
-			[seed_box, "Seed", 0, RandomBattle.MAX_SEED, randi() % (RandomBattle.MAX_SEED + 1)]]:
+			[seed_box, "Зерно карты", 0, RandomBattle.MAX_SEED, randi() % (RandomBattle.MAX_SEED + 1)]]:
 		var box: SpinBox = spec[0]
 		box.min_value = spec[2]
 		box.max_value = spec[3]
@@ -63,7 +63,7 @@ func build() -> void:
 		switch.add_theme_color_override("font_color", Color(PlayerState.DEFAULT_COLORS[id - 1]))
 		switch.tooltip_text = "Сменить команду игрока %d" % id
 
-	button(column, "Случайный seed", func() -> void:
+	button(column, "Случайное зерно", func() -> void:
 		seed_box.value = (int(seed_box.value) + randi_range(1, RandomBattle.MAX_SEED)) % (RandomBattle.MAX_SEED + 1))
 	status_label.theme_type_variation = &"MutedLabel"
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

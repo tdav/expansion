@@ -83,12 +83,15 @@ func open(won: bool, stars: int, time_s: float, moves: int, delay: float, winner
 		summary.text = "\n".join(lines)
 	next_button.visible = won and game.next_sink.is_valid()
 	if conquest:
-		# итог уже записан: last_battle — об этом бое
-		if ConquestService.last_battle.captured:
-			title.text = "Созвездие захвачено" if won else "Созвездие потеряно"
-		else:
-			title.text = "Созвездие удержано" if won else "Атака отбита"
-		var over := ConquestService.galaxy.outcome() != Galaxy.Outcome.RUNNING
+		# итог уже записан: last_battle — об этом бое; без подготовленной атаки остаётся «Победа!»/«Поражение»
+		var battle := ConquestService.last_battle
+		if battle.has("captured"):
+			if battle.captured:
+				title.text = "Созвездие захвачено" if won else "Созвездие потеряно"
+			else:
+				title.text = "Созвездие удержано" if won else "Атака отбита"
+		var galaxy := ConquestService.galaxy
+		var over := galaxy != null and galaxy.outcome() != Galaxy.Outcome.RUNNING
 		next_button.text = "Итог партии" if over else "К галактике"
 		next_button.visible = true
 	# без целей (случайная битва, сеть) звёзды не из чего набирать — ряд не рисуем

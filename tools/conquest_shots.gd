@@ -1,7 +1,9 @@
 extends Node
 ## Снимки экрана галактики «Завоевания» (нужен рендер) в docs/shots/conquest/, суффикс — размер окна:
-##   godot --path . --resolution 1600x900 -s tools/run_node.gd -- res://tools/conquest_shots.gd
-##   godot --path . --resolution 1280x720 -s tools/run_node.gd -- res://tools/conquest_shots.gd
+##   godot --path . --resolution 1600x900 --fixed-fps 60 -s tools/run_node.gd -- res://tools/conquest_shots.gd
+##   godot --path . --resolution 1280x720 --fixed-fps 60 -s tools/run_node.gd -- res://tools/conquest_shots.gd
+## --fixed-fps 60 обязателен для покадровых серий анимаций (anim_*/, только при 1280x720): иначе
+## долгое сохранение кадра превращается в рывок игрового времени. Заодно снимаются меню, настройки и итог.
 ## CONQUEST_PERF=on — вместо снимков замер FPS без vsync: 10 с панорамы и масштаба по карте из 1000 созвездий,
 ## лог build/perf_conquest_shots.log. Настоящее сохранение партии не трогается: путь подменяется.
 
@@ -54,28 +56,49 @@ func _galaxy() -> Galaxy:
 
 func _shots() -> void:
 	var galaxy := ConquestService.galaxy
+	# вход: заслонка гаснет, камера долетает до своих владений
 	var screen := _open()
-	await _save("overview", 1.2)
+	await _series("entry", 12, 6)
+	await _save("overview", 0.4)
+	screen.camera.fly_to_fit()
+	await _save("overview_fit", 1.0)
+	screen.view.fly_to_area(galaxy.owned_by(1), GalaxyScreen.OWN_ZOOM)
+	await _wait(1.0)
+	# наведение и выбор цели
 	var target := galaxy.targets(1)[0]
 	screen.view.hovered = galaxy.targets(1)[1]
-	screen._on_picked(target)
+	screen.view.hover_mix = 0.0
+	screen.view.picked.emit(target)
+	await _series("target", 10, 2)
 	screen.view.fly_to(target, 1.1)
 	await _save("target", 1.0)
 	screen.view.fly_to(galaxy.owned_by(1)[0], 1.8)
 	await _save("zoom", 1.0)
+	# плашка смены хода и раунда
+	screen.show_plate("Раунд %d · Ваш ход" % (galaxy.round + 1))
+	await _series("turn", 12, 9)
+	# уход с экрана в заслонку
+	screen.leave(func() -> void: pass)
+	await _series("leave", 8, 2)
 	screen.queue_free()
 
 	# ход ИИ-врага: плашка, перелёт и стрелка
 	galaxy.turn = 3
 	screen = _open()
-	await _save("ai_turn", 1.1)
+	await _series("ai_turn", 12, 6)
+	await _save("ai_turn", 0.0)
 	screen.queue_free()
 	galaxy.turn = 1
 
-	# после боя: волна захвата и «отбито» — снимок посреди анимации
+	# после боя: волна захвата и «отбито»
 	var captured := galaxy.targets(1)[2]
 	var before := galaxy.constellations[captured - 1].owner
 	galaxy.constellations[captured - 1].owner = 1
+	ConquestService.last_battle = {"attacker": 1, "target": captured, "captured": true}
+	screen = _open()
+	await _wait(GalaxyView.FLY_TIME - 0.05)
+	await _series("capture", 12, 5)
+	screen.queue_free()
 	ConquestService.last_battle = {"attacker": 1, "target": captured, "captured": true}
 	screen = _open()
 	await _save("capture", GalaxyView.FLY_TIME + 0.3)
@@ -83,14 +106,70 @@ func _shots() -> void:
 	galaxy.constellations[captured - 1].owner = before
 	ConquestService.last_battle = {"attacker": 1, "target": captured, "captured": false}
 	screen = _open()
+	await _wait(GalaxyView.FLY_TIME - 0.05)
+	await _series("repelled", 10, 5)
+	screen.queue_free()
+	ConquestService.last_battle = {"attacker": 1, "target": captured, "captured": false}
+	screen = _open()
 	await _save("repelled", GalaxyView.FLY_TIME + 0.25)
 	screen.queue_free()
 
 	SettingsService.colorblind = true
 	screen = _open()
+	await _wait(1.2)
+	screen.camera.fly_to_fit()
+	await _save("colorblind_fit", 1.0)
 	screen.view.fly_to(galaxy.owned_by(3)[0], 1.2)
 	await _save("colorblind", 1.0)
 	screen.queue_free()
+	SettingsService.colorblind = false
+
+	await _menus()
+
+
+## Меню режима, настройки и итог партии; переходы перехватываются.
+func _menus() -> void:
+	var stay := func(_path: String) -> void: pass
+	var menu := _open_menu(SceneRouter.MENU_SCENE, stay)
+	await _save("menus_main_menu", 0.5)
+	menu.queue_free()
+	ConquestService.save()
+	menu = _open_menu(ConquestService.MENU_SCENE, stay)
+	await _save("menus_menu", 0.5)
+	(menu.get("new_button") as Button).pressed.emit()
+	await _save("menus_menu_confirm", 0.5)
+	menu.queue_free()
+	DirAccess.remove_absolute(SAVE)
+	menu = _open_menu(ConquestService.MENU_SCENE, stay)
+	await _save("menus_menu_empty", 0.5)
+	menu.queue_free()
+
+	menu = _open_menu(ConquestService.SETUP_SCENE, stay)
+	(menu.get("seed_box") as SpinBox).value = 878912
+	await _save("menus_setup", 0.5)
+	(menu.get("team_option") as OptionButton).select(1)
+	menu.call("refresh")
+	await _save("menus_setup_teams", 0.5)
+	menu.set("team_choices", {2: 1, 3: 1, 4: 1})
+	menu.call("refresh")
+	await _save("menus_setup_invalid", 0.5)
+	menu.queue_free()
+
+	# итог партии: экран забывает партию при выходе — у каждого своя галактика
+	var real := ConquestService.galaxy
+	for won: bool in [true, false]:
+		var galaxy := _galaxy()
+		for c: Galaxy.Constellation in galaxy.constellations:
+			if c.owner != 0 and galaxy.friendly(c.owner, 1) != won:
+				c.owner = 0
+		ConquestService.galaxy = galaxy
+		menu = _open_menu(ConquestService.RESULT_SCENE, stay)
+		var name := "result_%s" % ("won" if won else "lost")
+		await _series(name, 10, 5)
+		await _save("menus_" + name, 0.3)
+		menu.queue_free()
+		await get_tree().process_frame
+	ConquestService.galaxy = real
 
 
 func _perf() -> void:
@@ -104,6 +183,8 @@ func _perf() -> void:
 	var second_start := 0.0
 	var min_fps := INF
 	var worst := 0.0
+	var worst_note := ""
+	var long_frames := 0
 	var zoom_in := true
 	var next_zoom := 0.0
 	var redraws := 0
@@ -130,15 +211,19 @@ func _perf() -> void:
 			continue
 		frames += 1
 		second_frames += 1
-		worst = maxf(worst, delta)
+		if delta > worst:
+			worst = delta
+			worst_note = "на %.2f с, масштаб %.2f" % [time - WARMUP, camera.zoom.x]
+		if delta > 1.0 / 58.0:
+			long_frames += 1
 		if time - second_start >= 1.0:
 			min_fps = minf(min_fps, second_frames / (time - second_start))
 			second_frames = 0
 			second_start = time
 	var average := frames / (time - WARMUP)
-	var line := "экран галактики %s: созвездий %d, линий %d; средний FPS %.1f, минимальный за секунду %.1f, худший кадр %.1f мс, кадров с зумом %d" % [
+	var line := "экран галактики %s: созвездий %d, линий %d; средний FPS %.1f, минимальный за секунду %.1f, худший кадр %.1f мс (%s), кадров длиннее 17 мс %d, кадров с зумом %d" % [
 			suffix, ConquestService.galaxy.constellations.size(), ConquestService.galaxy.links.size(), average, min_fps,
-			worst * 1000.0, redraws]
+			worst * 1000.0, worst_note, long_frames, redraws]
 	print(line)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(LOG).get_base_dir())
 	var file := FileAccess.open(LOG, FileAccess.READ_WRITE if FileAccess.file_exists(LOG) else FileAccess.WRITE)
@@ -155,9 +240,42 @@ func _open() -> GalaxyScreen:
 	return screen
 
 
+func _open_menu(scene: String, navigate: Callable) -> Control:
+	var screen: Control = (load(scene) as PackedScene).instantiate()
+	if "navigate" in screen:
+		screen.set("navigate", navigate)
+	add_child(screen)
+	return screen
+
+
+func _wait(seconds: float) -> void:
+	if seconds > 0.0:
+		await get_tree().create_timer(seconds).timeout
+
+
 func _save(file: String, wait: float) -> void:
-	await get_tree().create_timer(wait).timeout
+	await _wait(wait)
 	await RenderingServer.frame_post_draw
-	var name_png := "conquest_%s%s.png" % [file, suffix]
+	var name_png := ("%s%s.png" if file.begins_with("menus_") else "conquest_%s%s.png") % [file, suffix]
 	get_viewport().get_texture().get_image().save_png(DIR + name_png)
 	print("сохранён ", name_png)
+
+
+## Покадровая серия анимации в docs/shots/conquest/anim_<name>/: frames снимков через every кадров.
+## Запуск с --fixed-fps 60: каждый кадр — ровно 1/60 с игрового времени, сохранение JPEG не сбивает темп.
+## Серии пишутся только при 1280x720; папка с .gdignore — Godot не импортирует кадры.
+func _series(name: String, frames: int, every: int) -> void:
+	if suffix != "_1280x720":
+		await _wait(frames * every / 60.0)
+		return
+	var path := ProjectSettings.globalize_path(DIR + "anim_" + name)
+	DirAccess.make_dir_recursive_absolute(path)
+	FileAccess.open(path + "/.gdignore", FileAccess.WRITE).close()
+	for i: int in frames:
+		for frame: int in every:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var image := get_viewport().get_texture().get_image()
+		image.resize(image.get_width() * 3 / 4, image.get_height() * 3 / 4, Image.INTERPOLATE_LANCZOS)
+		image.save_jpg(path + "/%02d.jpg" % i, 0.85)
+	print("серия anim_%s: %d кадров через %d мс" % [name, frames, roundi(every * 1000.0 / 60.0)])

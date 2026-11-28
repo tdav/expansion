@@ -47,7 +47,30 @@ func saved_pending() -> Dictionary:
 func test_map_has_no_node_per_constellation() -> void:
 	var screen := open()
 	assert_eq(screen.galaxy.constellations.size(), Balance.CONQUEST_CONSTELLATIONS)
-	assert_eq(screen.view.get_child_count(), 1, "только слой эффектов: 1000 точек рисуются одним _draw")
+	assert_eq(screen.view.get_child_count(), 2, "только слои названий и эффектов: 1000 точек рисуются одним _draw")
+
+
+func test_player_turn_camera_shows_own_area() -> void:
+	var screen := open()
+	await wait_seconds(1.3)
+	var camera := screen.camera
+	var fit := camera.fit_zoom(Rect2(Vector2.ZERO, screen.galaxy.map_size))
+	assert_gt(camera.zoom.x, fit * 1.5, "камера подлетела ближе вписанной галактики")
+	var view := Rect2(Vector2.ZERO, camera.view_size())
+	for id: int in screen.galaxy.owned_by(1):
+		assert_true(view.has_point(camera.world_to_screen(screen.galaxy.constellations[id - 1].pos)),
+				"своё созвездие %d в кадре" % id)
+
+
+func test_menu_fades_out_before_leaving() -> void:
+	var screen := open()
+	var trail: Array[int] = []
+	screen.leave(func() -> void: trail.append(1))
+	screen.leave(func() -> void: trail.append(2))
+	assert_eq(trail.size(), 0, "сразу сцена не меняется")
+	await wait_seconds(GalaxyScreen.FADE_TIME + 0.1)
+	assert_eq(trail, [1] as Array[int], "один уход, после затемнения")
+	assert_almost_eq(screen.veil.modulate.a, 1.0, 0.01)
 
 
 func test_player_turn_highlights_targets() -> void:
@@ -65,6 +88,7 @@ func test_pick_target_starts_battle() -> void:
 	assert_eq(screen.view.selected, target)
 	assert_false(screen.action_button.disabled)
 	screen.action_button.pressed.emit()
+	await wait_seconds(GalaxyScreen.FADE_TIME + 0.1)  # бой начинается после затемнения экрана
 	assert_eq(int(ConquestService.galaxy.pending.target), target)
 	assert_eq(int(saved_pending().attacker), 1, "бой записан в файл до смены сцены")
 	await wait_process_frames(2)  # смена сцены отложена: дать заглушке встать в дерево
@@ -88,6 +112,7 @@ func test_ai_turn_offers_battle_with_ai_as_attacker() -> void:
 	screen.view.picked.emit(ConquestService.galaxy.targets(1)[0])
 	assert_eq(screen.view.selected, -1, "в ход ИИ выбор цели игроком не действует")
 	screen.action_button.pressed.emit()
+	await wait_seconds(GalaxyScreen.FADE_TIME + 0.1)
 	assert_eq(int(ConquestService.galaxy.pending.attacker), 2)
 	assert_eq(int(ConquestService.galaxy.pending.target), ConquestService.galaxy.ai_target(2))
 	await wait_process_frames(2)
@@ -102,6 +127,7 @@ func test_unfinished_battle_resumes_same_fight() -> void:
 	assert_eq(screen.phase, GalaxyScreen.Phase.PENDING)
 	assert_eq(screen.info_title.text, "Бой не завершён")
 	screen.action_button.pressed.emit()
+	await wait_seconds(GalaxyScreen.FADE_TIME + 0.1)
 	await wait_physics_frames(2)
 	assert_eq(galaxy.pending, pending, "тот же бой: нападающий, цель и seed")
 	var stub := get_tree().current_scene
