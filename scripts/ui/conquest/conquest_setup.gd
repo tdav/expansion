@@ -7,6 +7,7 @@ const DEFAULT_MEMBERS := 4
 var players_box: SpinBox = SpinBox.new()
 var seed_box: SpinBox = SpinBox.new()
 var difficulty_option: OptionButton = OptionButton.new()
+var speed_option: OptionButton = speed_choice()
 var special_option: OptionButton = OptionButton.new()
 var fog_option: OptionButton = OptionButton.new()
 var team_option: OptionButton = OptionButton.new()
@@ -49,6 +50,8 @@ func build() -> void:
 			option.add_item(item)
 		option.select(spec[3])
 		field(grid, spec[1], option)
+		if option == difficulty_option:
+			field(grid, "Скорость", speed_option)
 	fog_option.tooltip_text = "Авто — туман на картах больше %d звёзд" % Balance.FOG_MIN_STARS
 	team_option.item_selected.connect(refresh.unbind(1))
 	# кнопка на участника: нажатие переводит его в другую команду
@@ -72,7 +75,8 @@ func build() -> void:
 
 	start_button = button(footer, "Создать галактику", func() -> void:
 		ConquestService.new_galaxy(int(seed_box.value), int(players_box.value), teams(),
-				difficulty_option.selected as PlayerState.Difficulty, special_option.selected, fog_option.selected)
+				difficulty_option.selected as PlayerState.Difficulty, special_option.selected, fog_option.selected,
+				speed_option.selected)
 		navigate.call(ConquestService.GALAXY_SCENE), true)
 	start_button.grab_focus()
 	refresh()

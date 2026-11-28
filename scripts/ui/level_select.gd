@@ -5,6 +5,7 @@ const COLUMNS := 6
 const PAGE := 30
 
 var content: VBoxContainer = VBoxContainer.new()
+var speed_option: OptionButton = speed_choice()  # одна скорость на всю кампанию
 
 
 func _init() -> void:
@@ -17,6 +18,16 @@ func build() -> void:
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_theme_constant_override("separation", 20)
 	body.add_child(content)
+	# вне content: refresh пересобирает сетку, а выбор скорости остаётся
+	var speed_row := HBoxContainer.new()
+	speed_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	speed_row.add_theme_constant_override("separation", 16)
+	body.add_child(speed_row)
+	var speed_label := Label.new()
+	speed_label.text = "Скорость"
+	speed_row.add_child(speed_label)
+	speed_option.custom_minimum_size.x = 240.0
+	speed_row.add_child(speed_option)
 	refresh()
 
 
@@ -58,7 +69,7 @@ func refresh() -> void:
 
 func on_card(level: LevelData) -> void:
 	if SaveService.is_unlocked(level.id):
-		SceneRouter.goto_game(level, SceneRouter.Mode.CAMPAIGN)
+		SceneRouter.goto_game(level, SceneRouter.Mode.CAMPAIGN, {"speed": Balance.GAME_SPEEDS[speed_option.selected]})
 		return
 	var dialog := ModalDialog.new("Открыть уровень «%s» за один пропуск?" % level.name, "Открыть")
 	dialog.confirmed.connect(func() -> void:

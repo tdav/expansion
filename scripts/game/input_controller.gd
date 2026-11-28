@@ -70,15 +70,6 @@ func handle(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"pause"):
 		game.set_paused(game.state == Game.State.PLAYING)
 		return true
-	if event.is_action_pressed(&"speed_up"):
-		game.set_speed(game.sim.game_speed + Balance.GAME_SPEED_STEP)
-		return true
-	if event.is_action_pressed(&"speed_down"):
-		game.set_speed(game.sim.game_speed - Balance.GAME_SPEED_STEP)
-		return true
-	if event.is_action_pressed(&"speed_reset"):
-		game.set_speed(1.0)
-		return true
 	for i: int in PCT_ACTIONS.size():
 		if event.is_action_pressed(PCT_ACTIONS[i]):
 			game.send_pct = Balance.SEND_PCTS[i]

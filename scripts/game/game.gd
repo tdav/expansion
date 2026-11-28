@@ -2,6 +2,8 @@ class_name Game extends Node2D
 ## Игровая партия: владеет Sim, собирает отображение, HUD и ввод.
 ##
 ## Порядок использования: instantiate Game.tscn → setup(level, mode, options) → add_controller(...).
+## options["speed"] — ступень Balance.GAME_SPEEDS, выбранная перед боем; в бою не меняется. Без него
+## остаётся множитель ядра (1×): так собирают партию инструменты и тесты.
 ## setup можно звать до или после добавления в дерево, но только один раз.
 ## Узлы из $Controllers обрабатываются только в состоянии PLAYING
 ## (кому нужен ход в паузе — задаёт себе process_mode = ALWAYS).
@@ -76,6 +78,8 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	mode = game_mode
 	options = game_options
 	sim = Sim.from_level(level)
+	if options.has("speed"):
+		set_speed(float(options["speed"]))
 	local_player_id = int(options.get("local_player_id", SettingsService.local_player_id))
 	if command_sink.is_null():
 		command_sink = sim.apply_command
@@ -86,7 +90,7 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 			# читаем только следующий уровень: имя файла кампании равно его id
 			var next := LevelIO.load_file(SaveService.CAMPAIGN_DIR.path_join(SaveService.campaign_ids[index + 1] + ".json"))
 			if next["ok"]:
-				next_sink = SceneRouter.goto_game.bind(next["level"], mode)
+				next_sink = SceneRouter.goto_game.bind(next["level"], mode, options)
 	palette = Palette.new(SettingsService.colorblind, sim.players)
 	# в кампании и обучении тумана нет
 	var fog_mode := int(options.get("fog", Visibility.Mode.AUTO)) as Visibility.Mode
@@ -208,8 +212,9 @@ func deny(star_id: int) -> void:
 		(star_views[star_id] as StarView).blink_number()
 
 
+## Только ступени Balance.GAME_SPEEDS: иное значение — ближайшая ступень.
 func set_speed(value: float) -> void:
-	sim.game_speed = clampf(snappedf(value, Balance.GAME_SPEED_STEP), Balance.GAME_SPEED_MIN, Balance.GAME_SPEED_MAX)
+	sim.game_speed = Balance.GAME_SPEEDS[Balance.speed_index(value)]
 
 
 ## with_menu — пауза-меню по Esc, без него — тактическая пауза по Space.

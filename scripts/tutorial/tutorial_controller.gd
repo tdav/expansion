@@ -8,14 +8,14 @@ signal step_changed(step: int)
 const RULES := "res://scenes/menus/HowToPlay.tscn"
 const WIDTH := 780.0
 const TOP := 112.0  # px: ниже верхней панели HUD и надписи «ПАУЗА»
-const SPEED_STEP := 4
+const PAUSE_STEP := 4
 const SPECIAL_STEP := 5
 const STEPS: Array[Array] = [
 	["Выделите звезду", "Щёлкните левой кнопкой по своей голубой звезде."],
 	["Отправьте корабли", "Теперь щёлкните по соседней серой звезде. Долю отправки меняют клавиши 1–4."],
 	["Настройте снабжение", "Зажмите правую кнопку на своей звезде и протяните к другой: новые корабли будут улетать туда сами."],
 	["Улучшите звезду", "Двойной щелчок по своей звезде, затем «Щит» или «Производство» (Q или E). Нужно 20 кораблей. Не копятся — снимите снабжение правым щелчком."],
-	["Скорость и пауза", "Измените скорость клавишами «+» или «−», затем нажмите пробел, чтобы остановить бой, и ещё раз — чтобы продолжить."],
+	["Пауза", "Нажмите пробел, чтобы остановить бой и осмотреться, и ещё раз — чтобы продолжить."],
 	["Особые звёзды", "Наведите курсор на каждую из четырёх особых звёзд, прочитайте подсказку и нажмите «Дальше»."],
 ]
 const DONE: Array = ["Обучение пройдено!", "Вы готовы к бою. На картах встречаются аномалии — зелёные искры: первый пролетевший флот получает корабли."]
@@ -23,8 +23,6 @@ const DONE: Array = ["Обучение пройдено!", "Вы готовы к
 var game: Game
 var step: int = 0  # STEPS.size() — всё пройдено
 var sent: bool = false
-var start_speed: float = 1.0
-var speed_changed: bool = false
 var was_paused: bool = false
 var seen: Dictionary = {}  # StarState.Kind -> true: на звезду этого типа уже наводили
 var confirmed: bool = false  # «Дальше» нажата после осмотра всех типов
@@ -97,12 +95,10 @@ func _process(_delta: float) -> void:
 			hint.text = hints[star.kind]
 			counter.text = "Шаг %d из %d · осмотрено типов: %d из %d" % [step + 1, STEPS.size(), seen.size(), hints.size()]
 			next_button.disabled = seen.size() < hints.size()
-	if step == SPEED_STEP:
-		speed_changed = speed_changed or not is_equal_approx(game.sim.game_speed, start_speed)
+	if step == PAUSE_STEP:
 		was_paused = was_paused or game.state == Game.State.PAUSED
 	if is_step_done():
 		step += 1
-		start_speed = game.sim.game_speed
 		Events.ui_click.emit()
 		_show_step()
 		step_changed.emit(step)
@@ -121,7 +117,7 @@ func is_step_done() -> bool:
 			return game.sim.stars.any(func(s: StarState) -> bool:
 				return s.owner == game.local_player_id and s.upgrade != StarState.Upgrade.NONE)
 		4:
-			return speed_changed and was_paused and game.state == Game.State.PLAYING
+			return was_paused and game.state == Game.State.PLAYING
 		5:
 			return confirmed
 	return false

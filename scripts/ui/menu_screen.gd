@@ -115,6 +115,20 @@ func field(grid: GridContainer, text: String, control: Control) -> void:
 	grid.add_child(control)
 
 
+## Список «Скорость» со ступенями Balance.GAME_SPEEDS: подставляет последний выбор и сразу его запоминает.
+## Значение для options боя — Balance.GAME_SPEEDS[option.selected].
+func speed_choice() -> OptionButton:
+	var option := OptionButton.new()
+	for item: String in Balance.GAME_SPEED_TITLES:
+		option.add_item(item)
+	option.select(SettingsService.game_speed)
+	option.tooltip_text = "Темп боя; во время боя не меняется"
+	option.item_selected.connect(func(index: int) -> void:
+		SettingsService.game_speed = index
+		SettingsService.save())
+	return option
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()

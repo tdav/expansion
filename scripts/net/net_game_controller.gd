@@ -8,9 +8,8 @@ const SNAPSHOT_PERIOD_MS := 100
 const COMMANDS_PER_WINDOW := 10
 const COMMAND_WINDOW_MS := 100
 ## с игрового времени: на столько вперёд клиент проверяет команду — хост применит её позже снимка
-## ponytail: фиксированный запас; при долгой сети или скорости ×3 нужен ответ хоста об отказе
+## ponytail: фиксированный запас; при долгой сети или быстром темпе хоста нужен ответ хоста об отказе
 const PROBE_AHEAD := 0.25
-const SPEED_ACTIONS: Array[StringName] = [&"speed_up", &"speed_down", &"speed_reset"]
 const EXIT_DELAY := 5.0  # с: сколько висит сообщение об обрыве до выхода в меню
 const LOBBY_SCENE := "res://scenes/menus/net/NetLobby.tscn"
 
@@ -88,8 +87,6 @@ func setup(target: Game) -> void:
 		game.sim.paused = true  # локальная симуляция стоит: состояние приходит от хоста
 		game.command_sink = send_command
 		game.state_changed.connect(_on_state_changed)
-		# скоростью партии управляет хост
-		game.hud.speed_slider.editable = false
 		NetSession.snapshot_received.connect(apply_host_snapshot)
 		# итог мог прийти, пока грузилась сцена: берём оба до применения, finish() их не меняет
 		for data: Dictionary in [NetSession.last_snapshot, NetSession.last_end]:
@@ -202,7 +199,8 @@ func apply_host_snapshot(data: Dictionary) -> void:
 	if not sim.apply_snapshot(snapshot as Dictionary):
 		return
 	host_ready = true
-	game.set_speed(float(speed))
+	# темп задал хост (ступень из лобби, у тестов — свой множитель): клиент повторяет его как есть
+	game.sim.game_speed = float(speed)
 	host_paused = paused
 	blend_length = clampf(blend_time, 0.05, 0.3)
 	blend_time = 0.0
@@ -302,13 +300,6 @@ func _process(delta: float) -> void:
 func _on_state_changed(new_state: Game.State) -> void:
 	if new_state == Game.State.PAUSED and not game.pause_menu.visible:
 		game.set_paused.call_deferred(false)
-
-
-## У клиента клавиши скорости гасятся до InputController: иначе значение дёрнется и вернётся.
-func _input(event: InputEvent) -> void:
-	if game != null and not is_host \
-			and SPEED_ACTIONS.any(func(action: StringName) -> bool: return event.is_action_pressed(action)):
-		get_viewport().set_input_as_handled()
 
 
 ## Уход посреди партии освобождает место в комнате (для хоста — закрывает её).

@@ -15,7 +15,7 @@ const END_TURNS := 20  # предел ходов в партии на мален
 const TIME_LIMIT := 900.0  # игровое время боя, с; без победителя — атака отбита
 const STEP := 0.1  # меньше Balance.MAX_STEPS_PER_CALL * FIXED_DT = 0.5 с
 ## Ускоренный бой (как скорость игры ×3): шаг ядра крупнее, на ту же партию втрое меньше расчётов.
-const SPEED := Balance.GAME_SPEED_MAX
+const SPEED := 3.0  # инструмент, не игрок: ступени Balance.GAME_SPEEDS на него не действуют
 
 var fights: int = 0
 var captures: int = 0

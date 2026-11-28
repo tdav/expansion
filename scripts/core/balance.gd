@@ -15,9 +15,11 @@ const PULSAR_RADIUS := 180.0  # px: дальше флоты на рёбрах п
 const TRAP_SPEED_MULT := 0.5
 const BLOCKER_OPEN := 15.0  # с: цикл начинается открытым
 const BLOCKER_CLOSED := 8.0
-const GAME_SPEED_MIN := 0.5
-const GAME_SPEED_MAX := 3.0
-const GAME_SPEED_STEP := 0.25
+## Ступени скорости игры: выбираются перед боем, в бою не меняются. Ядро (Sim.game_speed) их не знает —
+## инструменты ставят множитель напрямую.
+const GAME_SPEEDS: Array[float] = [0.25, 0.5, 1.0]
+const GAME_SPEED_TITLES: Array[String] = ["Медленная", "Нормальная", "Очень быстрая"]
+const GAME_SPEED_DEFAULT := 1  # индекс «Нормальной»
 const SEND_PCTS := [0.25, 0.5, 0.75, 1.0]
 const FIXED_DT := 1.0 / 60.0
 const MAX_STEPS_PER_CALL := 30
@@ -40,6 +42,15 @@ const CONQUEST_CONSTELLATIONS := 1000
 const CONQUEST_STARS_MIN := 100
 const CONQUEST_STARS_MAX := 200
 const CONQUEST_MAP_ATTEMPTS := 5
+
+
+## Индекс ступени скорости, ближайшей к value.
+static func speed_index(value: float) -> int:
+	var best := 0
+	for i: int in GAME_SPEEDS.size():
+		if absf(GAME_SPEEDS[i] - value) < absf(GAME_SPEEDS[best] - value):
+			best = i
+	return best
 
 
 static func cap(star: StarState) -> float:

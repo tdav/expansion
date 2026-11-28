@@ -241,7 +241,7 @@ class Peer:
 		if game.state == Game.State.VICTORY or game.state == Game.State.DEFEAT:
 			finish({"winner": game.sim.winner(), "elapsed": game.sim.elapsed, "state": game.state,
 					"accepted": controller.accepted, "rejected": controller.rejected,
-					"ai_moves": game.sim.moves_of(1)})
+					"ai_moves": game.sim.moves_of(1), "speed": game.sim.game_speed})
 
 	## teams и fog: наблюдения каждый кадр, после конца партии — результат.
 	func _observe(controller: NetGameController) -> void:

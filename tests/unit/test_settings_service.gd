@@ -34,6 +34,7 @@ func test_settings_roundtrip() -> void:
 	service.skin = &"hex"
 	service.player_name = "Игрок \"1\""
 	service.last_server = "192.168.0.5:5080"
+	service.game_speed = 0
 	service.save()
 	var reloaded := make()
 	assert_eq(reloaded.master_volume, 0.4)
@@ -46,3 +47,6 @@ func test_settings_roundtrip() -> void:
 	assert_eq(reloaded.skin, &"hex")
 	assert_eq(reloaded.player_name, "Игрок \"1\"")
 	assert_eq(reloaded.last_server, "192.168.0.5:5080")
+	assert_eq(reloaded.game_speed, 0, "последняя выбранная скорость")
+	var fresh: SettingsScript = autofree(SettingsScript.new())
+	assert_eq(fresh.game_speed, Balance.GAME_SPEED_DEFAULT, "по умолчанию — «Нормальная»")

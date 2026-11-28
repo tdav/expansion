@@ -269,15 +269,12 @@ func test_pause_menu_and_commands_blocked_in_pause() -> void:
 	assert_eq(game.state, Game.State.PLAYING)
 
 
-func test_speed_keys_are_clamped() -> void:
-	for i: int in 20:
-		_key(KEY_EQUAL)
-	assert_eq(game.sim.game_speed, Balance.GAME_SPEED_MAX)
-	_key(KEY_F)
-	assert_eq(game.sim.game_speed, 1.0)
-	for i: int in 20:
-		_key(KEY_MINUS)
-	assert_eq(game.sim.game_speed, Balance.GAME_SPEED_MIN)
+func test_speed_keys_do_nothing() -> void:
+	var speed := game.sim.game_speed
+	for key: Key in [KEY_EQUAL, KEY_F, KEY_MINUS]:
+		for i: int in 5:
+			_key(key)
+	assert_eq(game.sim.game_speed, speed, "темп в бою не меняется")
 
 
 func test_wheel_zooms_to_cursor_and_home_fits() -> void:

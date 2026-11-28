@@ -139,8 +139,8 @@ func test_client_applies_snapshot_and_interpolates() -> void:
 	var host := Sim.from_level(LevelIO.load_file(DUEL)["level"])
 	assert_true(host.cmd_send(2, PackedInt32Array([1]), 5, 1.0))
 	host.fleets[0].progress = 10.0
-	client.apply_host_snapshot({"k": "snap", "s": host.to_snapshot(), "speed": 2.0, "paused": false})
-	assert_eq(game.sim.game_speed, 2.0)
+	client.apply_host_snapshot({"k": "snap", "s": host.to_snapshot(), "speed": 0.25, "paused": false})
+	assert_eq(game.sim.game_speed, 0.25, "клиент идёт в темпе хоста")
 	assert_eq(game.sim.fleets.size(), 1)
 	assert_eq(game.sim.fleets[0].progress, 0.0, "новый флот летит с начала ребра")
 	client._process(client.blend_length / 2.0)
@@ -233,26 +233,24 @@ func test_broadcast_limit_counts_escaping() -> void:
 	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": "a".repeat(190 * 1024)})).size(), 1)
 
 
-func _press(action: StringName) -> void:
-	var event := InputEventAction.new()
-	event.action = action
-	event.pressed = true
-	get_viewport().push_input(event)
-
-
-func test_client_cannot_change_speed() -> void:
+## Хост выбрал скорость в лобби: она уходит в снимке, клиент повторяет её как есть, сменить её в бою нельзя.
+func test_client_follows_host_speed() -> void:
+	var host := _game("host", {"members": {"guest": 2}, "speed": 0.25})
 	var client := _game("client", {"local_player_id": 2})
-	assert_false(client.game.hud.speed_slider.editable)
-	for action: StringName in [&"speed_up", &"speed_down"]:
-		_press(action)
-		assert_eq(client.game.sim.game_speed, 1.0, str(action))
-
-
-func test_host_can_change_speed() -> void:
-	var host := _game("host", {"members": {"guest": 2}})
-	assert_true(host.game.hud.speed_slider.editable)
-	_press(&"speed_up")
-	assert_gt(host.game.sim.game_speed, 1.0)
+	var sent := _broadcasts(host.send_snapshot)
+	assert_eq(sent[0]["speed"], 0.25)
+	client.apply_host_snapshot(sent[0])
+	assert_eq(client.game.sim.game_speed, 0.25)
+	client.game.hud.refresh()
+	assert_eq(client.game.hud.speed_label.text, "Скорость: Медленная")
+	for role: NetGameController in [host, client]:
+		for key: Key in [KEY_EQUAL, KEY_MINUS, KEY_F]:
+			var event := InputEventKey.new()
+			event.physical_keycode = key
+			event.keycode = key
+			event.pressed = true
+			role.game.input_controller.handle(event)
+		assert_eq(role.game.sim.game_speed, 0.25, "клавиши скорости не действуют")
 
 
 func test_client_command_denied_until_host_ready_and_on_pause() -> void:
@@ -455,6 +453,7 @@ func test_net_match_completes_with_winner() -> void:
 	assert_gt(float(host["accepted"]), 0.0, "команды клиента дошли и применились")
 	assert_gt(float(host["rejected"]), 0.0, "чужая команда клиента отклонена")
 	assert_gt(float(host["ai_moves"]), 0.0, "ИИ хоста играл")
+	assert_eq(client["speed"], host["speed"], "клиент шёл в темпе хоста")
 	var winner_state: int = Game.State.VICTORY if client["winner"] == 2.0 else Game.State.DEFEAT
 	assert_eq(int(client["state"]), winner_state)
 
