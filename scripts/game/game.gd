@@ -6,6 +6,8 @@ class_name Game extends Node2D
 ## Узлы из $Controllers обрабатываются только в состоянии PLAYING
 ## (кому нужен ход в паузе — задаёт себе process_mode = ALWAYS).
 ## Колбэки *_sink подменяются снаружи; по умолчанию restart и menu идут в SceneRouter.
+## «Завоевание»: перезапуска нет, выход и закрытие окна посреди боя — сдача после подтверждения,
+## итог уходит в ConquestService в finish, «меню» — это меню завоевания.
 
 enum State { LOADING, PLAYING, PAUSED, VICTORY, DEFEAT }
 
@@ -22,7 +24,8 @@ var local_player_id: int = 1
 var command_sink: Callable  # по умолчанию sim.apply_command; сеть подменяет
 var restart_sink: Callable
 var menu_sink: Callable
-var next_sink: Callable  # если задан, после победы есть кнопка «Дальше»
+var next_sink: Callable  # если задан, после победы есть кнопка «Дальше»; в завоевании — переход после боя
+var quit_sink: Callable  # выход из игры после сдачи; по умолчанию SceneTree.quit
 
 var level: LevelData
 var fog: FogOfWar  # null — тумана войны нет
@@ -48,6 +51,7 @@ var hud: Hud
 var upgrade_menu: UpgradeMenu
 var pause_menu: PauseMenu
 var result_panel: ResultPanel
+var surrender_dialog: ModalDialog  # открытое подтверждение сдачи, иначе null
 
 
 func _init() -> void:
@@ -63,6 +67,7 @@ func _ready() -> void:
 		camera.make_current()
 		camera.fit()
 	AudioService.play_music(&"battle")
+	_update_auto_quit()
 
 
 func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dictionary) -> void:
@@ -85,7 +90,7 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	palette = Palette.new(SettingsService.colorblind, sim.players)
 	# в кампании и обучении тумана нет
 	var fog_mode := int(options.get("fog", Visibility.Mode.AUTO)) as Visibility.Mode
-	if (mode == SceneRouter.Mode.RANDOM or mode == SceneRouter.Mode.NETWORK) \
+	if mode in [SceneRouter.Mode.RANDOM, SceneRouter.Mode.NETWORK, SceneRouter.Mode.CONQUEST] \
 			and Visibility.enabled(fog_mode, sim.stars.size()):
 		fog = FogOfWar.new(sim, local_player_id)
 		fog.update(0.0)
@@ -221,10 +226,13 @@ func set_state(new_state: State) -> void:
 	if state != State.PLAYING:
 		input_controller.cancel_drag()
 		upgrade_menu.close()
+	_update_auto_quit()
 	state_changed.emit(state)
 
 
 func restart() -> void:
+	if mode == SceneRouter.Mode.CONQUEST:
+		return  # проигранный бой завоевания не переиграть
 	if restart_sink.is_valid():
 		restart_sink.call()
 	else:
@@ -234,8 +242,46 @@ func restart() -> void:
 func to_menu() -> void:
 	if menu_sink.is_valid():
 		menu_sink.call()
+	elif mode == SceneRouter.Mode.CONQUEST:
+		SceneRouter.goto_scene(ConquestService.MENU_SCENE)
 	else:
 		SceneRouter.goto_menu()
+
+
+## Поражение стороны игрока: побеждает любой его противник.
+func surrender() -> void:
+	for player: PlayerState in sim.players:
+		if not sim.friendly(player.id, local_player_id):
+			finish(player.id)
+			return
+
+
+## Подтверждение сдачи; after — что сделать после неё (выйти в меню, закрыть игру).
+## Бой на это время стоит; «Отмена» возвращает как было.
+func confirm_surrender(after: Callable = Callable()) -> void:
+	if surrender_dialog != null:
+		return
+	var was_playing := state == State.PLAYING
+	set_paused(true, pause_menu.visible)
+	surrender_dialog = ModalDialog.new("Бой будет засчитан как поражение.", "Сдаться")
+	surrender_dialog.theme = UiTheme.build()
+	surrender_dialog.confirmed.connect(func() -> void:
+		surrender()
+		if after.is_valid():
+			after.call())
+	# своё окно слоем выше меню паузы и панели итога
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	surrender_dialog.tree_exited.connect(func() -> void:
+		surrender_dialog = null
+		layer.queue_free()
+		input_controller.process_mode = Node.PROCESS_MODE_INHERIT
+		if was_playing:
+			set_paused(false))
+	# горячие клавиши боя (Space снял бы паузу) под окном молчат
+	input_controller.process_mode = Node.PROCESS_MODE_DISABLED
+	layer.add_child(surrender_dialog)
+	add_child(layer)
 
 
 ## Один кадр партии.
@@ -271,6 +317,13 @@ func finish(winner_id: int) -> void:
 	pause_menu.visible = false
 	set_state(State.VICTORY if won else State.DEFEAT)
 	Events.game_over.emit(local_player_id if won else winner_id)
+	if mode == SceneRouter.Mode.CONQUEST:
+		# итог пишется до показа панели: закрытие окна на ней не повторит бой
+		ConquestService.finish_battle(won)
+		if next_sink.is_null():
+			var over := ConquestService.galaxy.outcome() != Galaxy.Outcome.RUNNING
+			next_sink = SceneRouter.goto_scene.bind(
+					ConquestService.RESULT_SCENE if over else ConquestService.GALAXY_SCENE)
 	var moves := sim.moves_of(local_player_id)
 	var stars := ResultPanel.stars_for(won, sim.elapsed, moves, level.challenges)
 	if mode == SceneRouter.Mode.CAMPAIGN:
@@ -307,6 +360,23 @@ func refresh_views(delta: float = 0.0) -> void:
 	overlay.queue_redraw()
 	hud.refresh()
 	upgrade_menu.refresh()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and mode == SceneRouter.Mode.CONQUEST \
+			and (state == State.PLAYING or state == State.PAUSED):
+		confirm_surrender(quit_sink if quit_sink.is_valid() else get_tree().quit)
+
+
+func _exit_tree() -> void:
+	if mode == SceneRouter.Mode.CONQUEST:
+		get_tree().auto_accept_quit = true
+
+
+## В бою завоевания окно само не закрывается: сначала подтверждение сдачи.
+func _update_auto_quit() -> void:
+	if mode == SceneRouter.Mode.CONQUEST and is_inside_tree():
+		get_tree().auto_accept_quit = state != State.PLAYING and state != State.PAUSED
 
 
 func _process(delta: float) -> void:

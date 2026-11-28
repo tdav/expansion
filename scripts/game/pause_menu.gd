@@ -1,5 +1,5 @@
 class_name PauseMenu extends CanvasLayer
-## Пауза-меню по Esc.
+## Пауза-меню по Esc. В «Завоевании» вместо «Заново» — «Сдаться», выход тоже сдача.
 
 
 func _init(game: Game) -> void:
@@ -27,8 +27,12 @@ func _init(game: Game) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 32)
 	box.add_child(title)
-	for item: Array in [["Продолжить", func() -> void: game.set_paused(false)],
-			["Заново", game.restart], ["В меню", game.to_menu]]:
+	var items: Array = [["Продолжить", func() -> void: game.set_paused(false)],
+			["Заново", game.restart], ["В меню", game.to_menu]]
+	if game.mode == SceneRouter.Mode.CONQUEST:
+		items[1] = ["Сдаться", game.confirm_surrender]
+		items[2] = ["В меню", game.confirm_surrender.bind(game.to_menu)]
+	for item: Array in items:
 		var button := Hud.make_button(item[0], item[1])
 		button.custom_minimum_size = Vector2(260.0, 48.0)
 		box.add_child(button)
