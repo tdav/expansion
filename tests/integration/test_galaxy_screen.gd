@@ -1,0 +1,133 @@
+extends GutTest
+## Экран галактики на отдельном файле сохранения и сцене-заглушке боя: настоящую партию не трогаем.
+
+const SCENE := "res://scenes/menus/ConquestGalaxy.tscn"
+const PATH := "user://test_galaxy_screen.json"
+const STUB := "res://tests/unit/router_stub/GameStub.tscn"
+
+var real_path: String
+var real_galaxy: Galaxy
+
+
+func before_all() -> void:
+	real_path = ConquestService.path
+	real_galaxy = ConquestService.galaxy
+
+
+func before_each() -> void:
+	ConquestService.path = PATH
+	ConquestService.last_battle = {}
+	ConquestService.new_galaxy(31, 3, PackedInt32Array(), PlayerState.Difficulty.NORMAL, MapGen.Specials.NONE,
+			Visibility.Mode.OFF)
+
+
+func after_each() -> void:
+	SceneRouter.game_scene = SceneRouter.GAME_SCENE
+	if get_tree().current_scene != null:
+		get_tree().current_scene.free()
+	DirAccess.remove_absolute(PATH)
+
+
+func after_all() -> void:
+	ConquestService.path = real_path
+	ConquestService.galaxy = real_galaxy
+	ConquestService.last_battle = {}
+
+
+func open() -> GalaxyScreen:
+	var screen: GalaxyScreen = (load(SCENE) as PackedScene).instantiate()
+	add_child_autofree(screen)
+	return screen
+
+
+func saved_pending() -> Dictionary:
+	return (JSON.parse_string(FileAccess.get_file_as_string(PATH)) as Dictionary).pending
+
+
+func test_map_has_no_node_per_constellation() -> void:
+	var screen := open()
+	assert_eq(screen.galaxy.constellations.size(), Balance.CONQUEST_CONSTELLATIONS)
+	assert_eq(screen.view.get_child_count(), 1, "только слой эффектов: 1000 точек рисуются одним _draw")
+
+
+func test_player_turn_highlights_targets() -> void:
+	var screen := open()
+	assert_eq(screen.phase, GalaxyScreen.Phase.PLAYER)
+	assert_eq(screen.view.highlighted, ConquestService.galaxy.targets(1))
+	assert_true(screen.action_button.disabled, "без выбранной цели атаковать нечего")
+
+
+func test_pick_target_starts_battle() -> void:
+	SceneRouter.game_scene = STUB
+	var screen := open()
+	var target := ConquestService.galaxy.targets(1)[0]
+	screen.view.picked.emit(target)
+	assert_eq(screen.view.selected, target)
+	assert_false(screen.action_button.disabled)
+	screen.action_button.pressed.emit()
+	assert_eq(int(ConquestService.galaxy.pending.target), target)
+	assert_eq(int(saved_pending().attacker), 1, "бой записан в файл до смены сцены")
+	await wait_process_frames(2)  # смена сцены отложена: дать заглушке встать в дерево
+
+
+func test_pick_own_constellation_cannot_attack() -> void:
+	var screen := open()
+	screen.view.picked.emit(ConquestService.galaxy.owned_by(1)[0])
+	assert_true(screen.action_button.disabled)
+	screen.view.picked.emit(-1)
+	assert_eq(screen.view.selected, -1)
+
+
+func test_ai_turn_offers_battle_with_ai_as_attacker() -> void:
+	SceneRouter.game_scene = STUB
+	ConquestService.galaxy.turn = 2
+	var screen := open()
+	assert_eq(screen.phase, GalaxyScreen.Phase.AI)
+	assert_eq(screen.action_button.text, "В бой")
+	assert_string_contains(screen.info_text.text, "Вы защищаете")
+	screen.view.picked.emit(ConquestService.galaxy.targets(1)[0])
+	assert_eq(screen.view.selected, -1, "в ход ИИ выбор цели игроком не действует")
+	screen.action_button.pressed.emit()
+	assert_eq(int(ConquestService.galaxy.pending.attacker), 2)
+	assert_eq(int(ConquestService.galaxy.pending.target), ConquestService.galaxy.ai_target(2))
+	await wait_process_frames(2)
+
+
+func test_unfinished_battle_resumes_same_fight() -> void:
+	SceneRouter.game_scene = STUB
+	var galaxy := ConquestService.galaxy
+	galaxy.begin_attack(galaxy.targets(1)[0])
+	var pending := galaxy.pending.duplicate()
+	var screen := open()
+	assert_eq(screen.phase, GalaxyScreen.Phase.PENDING)
+	assert_eq(screen.info_title.text, "Бой не завершён")
+	screen.action_button.pressed.emit()
+	await wait_physics_frames(2)
+	assert_eq(galaxy.pending, pending, "тот же бой: нападающий, цель и seed")
+	var stub := get_tree().current_scene
+	assert_not_null(stub)
+	assert_eq(stub.get("calls"), 1, "бой поднят")
+
+
+func test_last_battle_played_then_cleared() -> void:
+	var galaxy := ConquestService.galaxy
+	var target := galaxy.targets(1)[0]
+	galaxy.begin_attack(target)
+	ConquestService.finish_battle(true)
+	assert_eq(galaxy.turn, 2)
+	var screen := open()
+	watch_signals(screen.view)
+	assert_eq(screen.phase, GalaxyScreen.Phase.REPLAY)
+	assert_true(ConquestService.last_battle.is_empty(), "повторно анимация не проиграется")
+	await wait_for_signal(screen.view.played, 3.0)
+	assert_signal_emitted(screen.view, "played")
+	await wait_seconds(0.6)
+	assert_eq(screen.phase, GalaxyScreen.Phase.AI, "после захвата — ход ИИ 2")
+
+
+func test_star_count_words() -> void:
+	var screen := open()
+	var c := ConquestService.galaxy.constellations[0]
+	for item: Array in [[171, "171 звезда"], [173, "173 звезды"], [175, "175 звёзд"], [112, "112 звёзд"], [100, "100 звёзд"]]:
+		c.stars = item[0]
+		assert_string_ends_with(screen.describe(c.id), item[1])
