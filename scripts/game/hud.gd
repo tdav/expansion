@@ -8,6 +8,7 @@ var moves_label: Label
 var speed_label: Label  # скорость выбрана перед боем: только подпись, без ползунка
 var paused_label: Label
 var forces: Control = Control.new()
+var scoreboard: Scoreboard = Scoreboard.new()
 var pct_buttons: Array[Button] = []
 var tooltip: PanelContainer = PanelContainer.new()
 var tooltip_label: Label
@@ -96,6 +97,10 @@ func _init(owner_game: Game) -> void:
 	row.add_child(forces)
 
 	speed_label = _label(bottom, "")
+
+	scoreboard.setup(game)
+	root.add_child(scoreboard)
+	game.camera.right_reserve = -scoreboard.offset_left  # ширина таблички с отступом от края
 
 	paused_label = _label(root, "ПАУЗА — Space, чтобы продолжить")
 	paused_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 70)

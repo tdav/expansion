@@ -19,6 +19,9 @@ var map_size: Vector2 = Vector2(1920.0, 1080.0)
 var background: Background
 var user_moved: bool = false  # после ручного зума/панорамы ресайз окна не перевписывает
 var shake_left: float = 0.0
+## px экрана справа, занятые панелью HUD (табличка игроков в бою): вписанная карта под них не заходит.
+## 0 — панели нет (экран галактики).
+var right_reserve: float = 0.0
 var area: Rect2 = Rect2()  # увиденное в тумане; пустой — тумана нет, пределы по карте
 var bounds: Rect2 = Rect2()  # то же с плавным ростом
 var target_zoom: float = 1.0
@@ -42,7 +45,7 @@ func world_to_screen(world: Vector2) -> Vector2:
 
 ## Масштаб, при котором прямоугольник целиком помещается между панелями HUD.
 func fit_zoom(rect: Rect2) -> float:
-	var free := view_size() - Vector2(0.0, HUD_TOP + HUD_BOTTOM)
+	var free := view_size() - Vector2(right_reserve, HUD_TOP + HUD_BOTTOM)
 	return minf(minf(free.x / rect.size.x, free.y / rect.size.y), ZOOM_MAX)
 
 
@@ -57,7 +60,9 @@ func fit() -> void:
 func fly_to_fit() -> void:
 	var rect := area if area.has_area() else Rect2(Vector2.ZERO, map_size)
 	target_zoom = fit_zoom(rect)
-	target_position = rect.get_center() + Vector2(0.0, (HUD_BOTTOM - HUD_TOP) / 2.0 / target_zoom)
+	# по горизонтали карта остаётся по центру и сдвигается влево, только если задевает правую панель
+	var overlap := maxf(rect.size.x * target_zoom / 2.0 + right_reserve - view_size().x / 2.0, 0.0)
+	target_position = rect.get_center() + Vector2(overlap, (HUD_BOTTOM - HUD_TOP) / 2.0) / target_zoom
 	anchored = false
 	user_moved = false
 
