@@ -27,7 +27,8 @@ func _ready() -> void:
 	buttons.add_theme_constant_override("separation", 10)
 	panel.add_child(buttons)
 	button(buttons, "Кампания", SceneRouter.goto_scene.bind(SCENES + "LevelSelect.tscn"))
-	button(buttons, "Случайная битва", SceneRouter.goto_scene.bind(SCENES + "RandomBattle.tscn"), true).grab_focus()
+	button(buttons, "Завоевание", SceneRouter.goto_scene.bind(ConquestService.MENU_SCENE))
+	button(buttons, "Случайная битва",SceneRouter.goto_scene.bind(SCENES + "RandomBattle.tscn"), true).grab_focus()
 	button(buttons, "Сеть", func() -> void:
 		# До волны 4 сетевого лобби нет — показываем заглушку.
 		SceneRouter.goto_scene(NET_LOBBY if ResourceLoader.exists(NET_LOBBY) else SCENES + "NetComingSoon.tscn"))
