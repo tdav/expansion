@@ -38,6 +38,7 @@ var shift_left: float = 0.0  # остаток перехода цвета пос
 var glow: MeshInstance2D = MeshInstance2D.new()
 var glow_material: ShaderMaterial = ShaderMaterial.new()
 var simple: bool = false  # упрощённый вид, задаёт Game по зуму
+var orbit: ProdOrbit = ProdOrbit.new()  # спутники производства
 var fogged: bool = false  # в тумане: звезду видели раньше, а сейчас нет
 var known_owner: int = 0  # владелец, каким его видели; действует только при fogged
 var team: int = 0  # команда показанного владельца, задаёт Game; 0 — метки нет
@@ -50,6 +51,7 @@ func _init() -> void:
 	glow.material = glow_material
 	glow.show_behind_parent = true
 	add_child(glow)
+	add_child(orbit)
 	set_process(false)
 
 
@@ -59,6 +61,7 @@ func _enter_tree() -> void:
 
 func bind(star_state: StarState, view_palette: Palette) -> void:
 	star = star_state
+	orbit.rotation = fposmod(star.id * 2.4, TAU)  # соседние звёзды крутятся не в такт
 	palette = view_palette
 	refresh()
 
@@ -90,6 +93,9 @@ func refresh() -> void:
 	var base := 0.45 if owner_shown() == 0 else 1.0
 	glow_material.set_shader_parameter("intensity", base + flash_mix * 1.2 + (0.6 if hovered else (0.35 if selected else 0.0)))
 	glow_material.set_shader_parameter("body_ratio", 1.0 / GLOW_SCALE)
+	# апгрейд в тумане скрыт; в упрощённом виде спутники стоят
+	orbit.show_for(star.upgrade_level if star.upgrade == StarState.Upgrade.PROD and not fogged else 0,
+			radius, body_color(), not simple)
 	queue_redraw()
 
 
@@ -190,24 +196,11 @@ func _draw() -> void:
 				frame.append(Vector2.from_angle(TAU * i / 6.0) * (radius + 11.0 + level * 7.0))
 			draw_polyline(frame, Color(color.lightened(0.5), 0.85), 2.0, true)
 
-	# Производство: шевроны «вверх» над звездой по уровню.
-	if upgrade == StarState.Upgrade.PROD:
-		for level: int in star.upgrade_level:
-			var top := Vector2(0.0, -radius - 15.0 - level * 8.0)
-			draw_polyline(PackedVector2Array([top + Vector2(-9.0, 6.0), top, top + Vector2(9.0, 6.0)]),
-					color.lightened(0.5), 2.5, true)
-
-	# Высший уровень апгрейда: узлы на внешней рамке щита или залитая «корона» над шевронами.
-	if upgrade != StarState.Upgrade.NONE and star.upgrade_level >= Balance.UPGRADE_COST.size() - 1:
-		var bright := color.lightened(0.7)
-		if upgrade == StarState.Upgrade.SHIELD:
-			var reach := radius + 11.0 + (star.upgrade_level - 1) * 7.0
-			for i: int in 6:
-				draw_circle(Vector2.from_angle(TAU * i / 6.0) * reach, 4.0, bright, true, -1.0, true)
-		elif upgrade == StarState.Upgrade.PROD:
-			var top := Vector2(0.0, -radius - 21.0 - (star.upgrade_level - 1) * 8.0)
-			draw_colored_polygon(PackedVector2Array([top + Vector2(-8.0, 3.0), top + Vector2(0.0, -8.0),
-					top + Vector2(8.0, 3.0)]), bright)
+	# Высший уровень щита: узлы на внешней рамке. Производство рисует orbit.
+	if upgrade == StarState.Upgrade.SHIELD and star.upgrade_level >= Balance.UPGRADE_COST.size() - 1:
+		var reach := radius + 11.0 + (star.upgrade_level - 1) * 7.0
+		for i: int in 6:
+			draw_circle(Vector2.from_angle(TAU * i / 6.0) * reach, 4.0, color.lightened(0.7), true, -1.0, true)
 
 	# Наведение: яркая сплошная обводка с широким ореолом, «садится» на звезду.
 	if hovered:
