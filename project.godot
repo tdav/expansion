@@ -12,6 +12,8 @@ config/icon="res://assets/icon.svg"
 [audio]
 
 buses/default_bus_layout="res://default_bus_layout.tres"
+driver/driver.web="ScriptProcessor"
+general/default_playback_type.web=0
 
 [autoload]
 

@@ -36,7 +36,7 @@ func _ready() -> void:
 	button(buttons, "Скины", SceneRouter.goto_scene.bind(SCENES + "Skins.tscn"))
 	button(buttons, "Настройки", SceneRouter.goto_scene.bind(SCENES + "Settings.tscn"))
 	# В браузере выходить некуда.
-	if not OS.has_feature("web"):
+	if not web:
 		button(buttons, "Выход", get_tree().quit)
 	AudioService.play_music(&"menu")
 	column.modulate.a = 0.0

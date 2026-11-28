@@ -14,6 +14,8 @@ var team_choices: Dictionary = {}  # id игрока -> команда; без �
 var level_file: LevelData = null
 var level: LevelData = null  # карта комнаты
 var slots: Array[Dictionary] = []
+## В браузере — «хост:порт» страницы: подключаемся к серверу, который раздал игру.
+var page_address: String = ""
 
 var connect_view: VBoxContainer
 var rooms_view: VBoxContainer
@@ -65,10 +67,12 @@ func build() -> void:
 		NetSession.create_room(room_edit.text), true)
 	start_button = button(footer, "Старт", start, true)
 
+	# в браузере UDP нет, да и сервер известен — тот, с которого открыта страница
 	add_child(discovery)
-	discovery.server_found.connect(_on_server_found)
-	if discovery.start_listening() != OK:
-		beacon_label.text = "Поиск в сети недоступен (порт 47800 занят) — введите адрес вручную."
+	if not web:
+		discovery.server_found.connect(_on_server_found)
+		if discovery.start_listening() != OK:
+			beacon_label.text = "Поиск в сети недоступен (порт 47800 занят) — введите адрес вручную."
 	var timer := Timer.new()
 	timer.autostart = true
 	timer.timeout.connect(_refresh_servers)
@@ -223,6 +227,13 @@ func _build_connect() -> void:
 	beacon_label.theme_type_variation = &"MutedLabel"
 	beacon_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	connect_view.add_child(beacon_label)
+	if web:
+		if page_address.is_empty():
+			page_address = str(JavaScriptBridge.eval("location.hostname + ':' + (location.port || '80')"))
+		address_edit.text = page_address
+		address_edit.editable = false
+		for node: Control in [heading, server_list, beacon_label]:
+			node.visible = false
 
 
 func _build_rooms() -> void:
@@ -263,7 +274,9 @@ func _build_room() -> void:
 	map_grid.add_theme_constant_override("v_separation", 10)
 	column.add_child(map_grid)
 	source_option.add_item("Генератор")
-	source_option.add_item("Файл уровня")
+	# в браузере диалог видит только виртуальную файловую систему страницы — файлов уровней там нет
+	if not web:
+		source_option.add_item("Файл уровня")
 	source_option.item_selected.connect(update_map.unbind(1))
 	field(map_grid, "Карта", source_option)
 	players_box.value_changed.connect(func(value: float) -> void:
