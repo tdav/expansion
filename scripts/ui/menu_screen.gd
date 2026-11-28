@@ -6,6 +6,9 @@ class_name MenuScreen extends Control
 
 const FADE_TIME := 0.2  # с, проявление экранов и окон
 
+## Игра открыта в браузере; тесты подменяют, чтобы проверить веб-ветку на настольном Godot.
+static var web: bool = OS.has_feature("web")
+
 var title: String = ""
 ## Создаются в _ready: главное меню каркас не использует.
 var body: VBoxContainer

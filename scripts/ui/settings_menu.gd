@@ -30,6 +30,9 @@ func build() -> void:
 
 	for spec: Array in [["fullscreen", "Полный экран"], ["vsync", "Вертикальная синхронизация"],
 			["colorblind", "Метки для дальтоников"]]:
+		# в браузере кадры задаёт сама страница, VSync не переключается
+		if web and spec[0] == "vsync":
+			continue
 		var check := CheckButton.new()
 		check.button_pressed = SettingsService.get(spec[0])
 		check.toggled.connect(change.bind(spec[0]))
