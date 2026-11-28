@@ -157,3 +157,39 @@ func test_star_count_words() -> void:
 	for item: Array in [[171, "171 звезда"], [173, "173 звезды"], [175, "175 звёзд"], [112, "112 звёзд"], [100, "100 звёзд"]]:
 		c.stars = item[0]
 		assert_string_ends_with(screen.describe(c.id), item[1])
+
+
+func test_backdrop_under_map() -> void:
+	var screen := open()
+	assert_not_null(screen.backdrop, "фон-спираль на экране")
+	assert_eq(screen.backdrop.get_parent(), screen.view.get_parent(), "фон и карта на одном холсте")
+	assert_lt(screen.backdrop.get_index(), screen.view.get_index(), "фон рисуется раньше линий и точек")
+	assert_eq(screen.backdrop.mouse_filter, Control.MOUSE_FILTER_IGNORE, "фон не перехватывает щелчки по карте")
+
+
+func test_backdrop_bound_to_map_rect() -> void:
+	var screen := open()
+	var rect := screen.backdrop.get_rect()
+	var map := screen.galaxy.map_size
+	assert_almost_eq(rect.get_center(), map / 2.0, Vector2.ONE * 0.01, "спираль по центру овала созвездий")
+	var oval := Rect2(Vector2.ONE * Galaxy.MARGIN, map - Vector2.ONE * Galaxy.MARGIN * 2.0)
+	assert_true(rect.encloses(oval), "спираль накрывает весь овал созвездий")
+	for c: Galaxy.Constellation in screen.galaxy.constellations:
+		assert_true(rect.has_point(c.pos), "созвездие %d над фоном" % c.id)
+
+
+func test_backdrop_depends_on_seed() -> void:
+	var make := func(seed: int) -> GalaxyBackdrop:
+		var galaxy := Galaxy.new()
+		galaxy.seed = seed
+		galaxy.map_size = Vector2(3000.0, 1800.0)
+		return GalaxyBackdrop.new(galaxy)
+	var first: GalaxyBackdrop = autofree(make.call(31))
+	var again: GalaxyBackdrop = autofree(make.call(31))
+	var other: GalaxyBackdrop = autofree(make.call(32))
+	assert_eq([again.spin, again.twist, again.offset], [first.spin, first.twist, first.offset], "одно зерно — один рисунок")
+	assert_ne(other.spin, first.spin, "другое зерно — другой поворот")
+	assert_ne(other.twist, first.twist, "другое зерно — другая закрутка")
+	var shader_material := first.material as ShaderMaterial
+	assert_eq(shader_material.get_shader_parameter("spin"), first.spin, "параметры уходят в шейдер")
+	assert_eq(shader_material.get_shader_parameter("twist"), first.twist)

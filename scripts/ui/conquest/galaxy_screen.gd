@@ -18,6 +18,7 @@ const STAR_WORDS: Array[String] = ["звёзд", "звезда", "звезды",
 var galaxy: Galaxy
 var phase: Phase = Phase.IDLE
 var background: Background = Background.new()
+var backdrop: GalaxyBackdrop  # спираль под картой; рисунок — из зерна галактики
 var view: GalaxyView = GalaxyView.new()
 var camera: CameraRig = CameraRig.new()
 var ui: CanvasLayer = CanvasLayer.new()
@@ -49,6 +50,8 @@ func _ready() -> void:
 		SceneRouter.goto_scene.call_deferred(ConquestService.MENU_SCENE)
 		return
 	add_child(background)
+	backdrop = GalaxyBackdrop.new(galaxy)
+	add_child(backdrop)  # раньше карты: спираль под линиями, точками и подписями
 	add_child(view)
 	camera.map_size = galaxy.map_size
 	camera.background = background
