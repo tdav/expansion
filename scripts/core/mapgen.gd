@@ -45,6 +45,7 @@ class Params:
 	var special_stars: int = Specials.NONE
 	var cluster_count: int = -1  # -1 — по числу звёзд (Balance.cluster_count)
 	var teams: PackedInt32Array = PackedInt32Array()  # команда игрока i+1; пусто — без команд
+	var max_attempts: int = MAX_ATTEMPTS  # сколько раскладок перебрать в поисках честной; завоевание берёт мало
 
 
 ## Индекс наименьшего размера из SIZES, на который помещаются star_count звёзд.
@@ -63,7 +64,7 @@ static func generate(p: MapGen.Params) -> LevelData:
 	var best: LevelData = null
 	var best_score := INF
 	# Нечестную раскладку выбрасываем и берём следующую из того же потока случайных чисел
-	for attempt: int in MAX_ATTEMPTS:
+	for attempt: int in maxi(p.max_attempts, 1):
 		var level := _attempt(p, rng)
 		# Раскладка, где поместились не все особые звёзды, хуже любой полной
 		var score := fairness(level)

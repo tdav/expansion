@@ -1,7 +1,7 @@
 extends Node
 ## Переходы между сценами (автолоад SceneRouter).
 
-enum Mode { CAMPAIGN, RANDOM, NETWORK, TUTORIAL }
+enum Mode { CAMPAIGN, RANDOM, NETWORK, TUTORIAL, CONQUEST }  # новые значения — только в конец
 
 const MENU_SCENE := "res://scenes/menus/MainMenu.tscn"
 const GAME_SCENE := "res://scenes/game/Game.tscn"

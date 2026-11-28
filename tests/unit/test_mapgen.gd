@@ -511,3 +511,32 @@ func test_travel_lengths_match_sim_paths() -> void:
 				assert_eq(lengths.has(dst.id), not path.is_empty(), message)
 				if not path.is_empty():
 					assert_almost_eq(float(lengths.get(dst.id, -1.0)), sim.path_time(path) * Balance.FLEET_SPEED, 0.01, message)
+
+
+func test_max_attempts_default_keeps_result() -> void:
+	for map_seed: int in [1, 5, 9]:
+		var p := _params(map_seed, 60, 4)
+		p.special_stars = MapGen.Specials.FEW
+		var explicit := _params(map_seed, 60, 4)
+		explicit.special_stars = MapGen.Specials.FEW
+		explicit.max_attempts = MapGen.MAX_ATTEMPTS
+		assert_eq(p.max_attempts, MapGen.MAX_ATTEMPTS, "по умолчанию — прежнее число попыток")
+		assert_eq(LevelIO.to_json(MapGen.generate(explicit)), LevelIO.to_json(MapGen.generate(p)), "seed %d" % map_seed)
+
+
+func test_max_attempts_limits_work() -> void:
+	var p := _params(5, 150, 5)
+	p.teams = PackedInt32Array([1, 2, 2, 2, 2])
+	p.map_size = MapGen.SIZES[MapGen.size_for(150)]
+	p.max_attempts = 5
+	var level := MapGen.generate(p)
+	assert_not_null(level)
+	assert_eq(level.stars.size(), 150)
+	assert_eq(level.stars.filter(func(s: StarState) -> bool: return s.owner != 0).size(), 5, "5 стартов")
+	# 1 против 4 честности 0.1 не достигает: при одной попытке берётся первая же раскладка
+	p.max_attempts = 1
+	var first := _params(5, 150, 5)
+	first.teams = p.teams
+	first.map_size = p.map_size
+	first.max_attempts = 0
+	assert_eq(LevelIO.to_json(MapGen.generate(first)), LevelIO.to_json(MapGen.generate(p)), "меньше 1 — как 1")
