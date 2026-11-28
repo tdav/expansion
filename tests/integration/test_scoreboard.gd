@@ -120,6 +120,38 @@ func test_mouse_passes_through() -> void:
 		assert_eq((child as Control).mouse_filter, Control.MOUSE_FILTER_IGNORE, child.name)
 
 
+## В положении «вся карта» ни одна звезда не лежит под табличкой, а масштаб от этого не страдает:
+## карта 16:9 уходит левее, в свободное поле.
+func test_fit_keeps_stars_clear_of_board() -> void:
+	for view: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900)]:
+		for map_seed: int in [1, 2, 7]:
+			var viewport := SubViewport.new()
+			viewport.size = view
+			add_child_autofree(viewport)
+			var params := MapGen.Params.new()
+			params.seed = map_seed
+			params.star_count = 72
+			params.player_count = 6
+			params.map_size = MapGen.SIZES[MapGen.size_for(params.star_count)]
+			params.teams = PackedInt32Array([1, 1, 1, 2, 2, 2])
+			var game := _battle(MapGen.generate(params), {}, viewport)
+			await wait_process_frames(3)
+			game.camera.fit()
+			var board := game.hud.scoreboard.get_global_rect()
+			var covered: Array[int] = []
+			for star: StarState in game.sim.stars:
+				var radius := StarView.RADII[star.size] * game.camera.zoom.x
+				var spot := game.camera.world_to_screen(star.pos)
+				if Rect2(spot - Vector2.ONE * radius, Vector2.ONE * radius * 2.0).intersects(board):
+					covered.append(star.id)
+				assert_true(Rect2(Vector2.ZERO, view).has_point(spot), "звезда %d на экране" % star.id)
+			assert_eq(covered, [] as Array[int], "%s, seed %d: звёзды под табличкой" % [view, map_seed])
+			var zoom := game.camera.zoom.x
+			game.camera.right_reserve = 0.0
+			assert_almost_eq(zoom, game.camera.fit_zoom(Rect2(Vector2.ZERO, game.camera.map_size)), 0.001,
+					"резерв не уменьшил карту")
+
+
 ## Самый тесный случай: 6 игроков в двух командах (больше всего строк) в окне 1280×720.
 func test_six_players_fit_1280x720() -> void:
 	var viewport := SubViewport.new()

@@ -134,7 +134,12 @@ func test_camera_bounds_follow_explored_rect() -> void:
 	var camera := game.camera
 	assert_eq(camera.bounds, game.fog.area, "на старте — только своё окружение")
 	assert_almost_eq(camera.zoom.x, camera.fit_zoom(game.fog.area), 0.001)
-	assert_almost_eq(camera.position.x, game.fog.area.get_center().x, 0.5)
+	# область по центру экрана, а если задевает табличку игроков справа — вплотную левее неё
+	var half := game.fog.area.size.x * camera.zoom.x / 2.0
+	var view_width := camera.view_size().x
+	assert_gt(camera.right_reserve, 0.0)
+	assert_almost_eq(camera.world_to_screen(game.fog.area.get_center()).x,
+			minf(view_width / 2.0, view_width - camera.right_reserve - half), 0.5)
 	var start_zoom := camera.zoom.x
 	for i: int in 30:
 		camera.zoom_at(Vector2(800, 450), 1.0 / CameraRig.ZOOM_STEP)
