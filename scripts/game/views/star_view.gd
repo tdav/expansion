@@ -30,6 +30,7 @@ var hovered: bool = false
 var flash_color: Color = Color.WHITE
 var flash_left: float = 0.0
 var pulse: float = 0.0
+var anim_time: float = 0.0  # с с прошлого шага неинтерактивных анимаций
 var blink_left: float = 0.0
 var hover_mix: float = 0.0  # 0..1, плавное появление обводки наведения
 var shown_owner: int = -1
@@ -139,18 +140,27 @@ func flash(color: Color) -> void:
 	refresh()
 
 
+## Наведение — каждый кадр, без задержки; пульс выделения, вспышка, переход цвета и мигание —
+## шагами Palette.ANIM_STEP: сотни звёзд, перерисованные каждый кадр, съедают FPS.
 func _process(delta: float) -> void:
-	pulse += delta
-	blink_left = maxf(blink_left - delta, 0.0)
-	if hovered:
+	if hovered and hover_mix < 1.0:
 		hover_mix = minf(hover_mix + delta / HOVER_TIME, 1.0)
-	if flash_left > 0.0 or shift_left > 0.0:
-		flash_left = maxf(flash_left - delta, 0.0)
-		shift_left = maxf(shift_left - delta, 0.0)
-		refresh()
-	set_process(selected or flash_left > 0.0 or shift_left > 0.0 or blink_left > 0.0 \
-			or (hovered and hover_mix < 1.0))
-	queue_redraw()
+		queue_redraw()
+	anim_time += delta
+	if anim_time >= Palette.ANIM_STEP:
+		pulse += anim_time
+		blink_left = maxf(blink_left - anim_time, 0.0)
+		if flash_left > 0.0 or shift_left > 0.0:
+			flash_left = maxf(flash_left - anim_time, 0.0)
+			shift_left = maxf(shift_left - anim_time, 0.0)
+			refresh()
+		anim_time = 0.0
+		queue_redraw()
+	var busy := selected or flash_left > 0.0 or shift_left > 0.0 or blink_left > 0.0 \
+			or (hovered and hover_mix < 1.0)
+	if not busy:
+		anim_time = 0.0
+	set_process(busy)
 
 
 func _draw() -> void:

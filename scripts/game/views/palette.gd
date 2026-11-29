@@ -2,6 +2,8 @@ class_name Palette extends RefCounted
 ## Цвета владельцев, шрифт и метки-формы для дальтоников (дизайн §5.5).
 
 const NEUTRAL := Color("#9e9e9e")
+## Шаг неинтерактивных анимаций вида, с: не чаще 20 перерисовок в секунду. Наведение и клик — без шага.
+const ANIM_STEP := 0.05
 const FONT_FILE := preload("res://assets/fonts/Exo2-Variable.ttf")
 ## Цвета типов особых звёзд по StarState.Kind. Тип различим и без цвета — по форме.
 const KIND_COLORS: Array[Color] = [NEUTRAL, Color("#fff4c2"), Color("#1de9c6"), Color("#b2ff59"), Color("#ff9140")]

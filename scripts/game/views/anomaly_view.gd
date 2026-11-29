@@ -15,6 +15,7 @@ var sim: Sim
 var fog: FogOfWar
 var palette: Palette
 var pulse: float = 0.0
+var redraw_left: float = 0.0  # пульс и таймеры — шагами Palette.ANIM_STEP
 var popups: Array[Dictionary] = []  # {"pos","text","color","left"}
 var taken: Dictionary = {}  # номер аномалии -> бонус уже показан
 
@@ -45,7 +46,10 @@ func _process(delta: float) -> void:
 	for popup: Dictionary in popups:
 		popup["left"] -= delta
 	popups.assign(popups.filter(func(p: Dictionary) -> bool: return p["left"] > 0.0))
-	queue_redraw()
+	redraw_left -= delta
+	if redraw_left <= 0.0:
+		redraw_left = Palette.ANIM_STEP
+		queue_redraw()
 
 
 func _draw() -> void:

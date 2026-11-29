@@ -16,6 +16,7 @@ var level: int = 0
 var radius: float = 0.0  # радиус орбиты
 var color: Color = Color.WHITE
 var moving: bool = false
+var step_time: float = 0.0  # с с прошлого шага: бег — шагами Palette.ANIM_STEP
 
 
 func _init() -> void:
@@ -50,7 +51,11 @@ func positions() -> PackedVector2Array:
 
 
 func _process(delta: float) -> void:
-	rotation = fposmod(rotation + SPEEDS[level] * delta, TAU)
+	step_time += delta
+	if step_time < Palette.ANIM_STEP:
+		return
+	rotation = fposmod(rotation + SPEEDS[level] * step_time, TAU)
+	step_time = 0.0
 
 
 func _draw() -> void:

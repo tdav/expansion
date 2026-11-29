@@ -1,5 +1,6 @@
 class_name FleetLayer extends Node2D
 ## Флоты: рой светящихся точек (MultiMeshInstance2D на игрока) и число у головы.
+## Положение роя вдоль ребра — каждый кадр, «дыхание» (разброс точек) — шагами Palette.ANIM_STEP.
 
 const DOT_SIZE := 11.0
 const MAX_DOTS_PER_FLEET := 300  # число у головы показывает полный размер
@@ -16,6 +17,10 @@ var labels: Array[Dictionary] = []  # {"pos","tail": Vector2, "key": Vector3i, "
 var dot_texture: GradientTexture2D = GradientTexture2D.new()
 var additive: CanvasItemMaterial = CanvasItemMaterial.new()
 var dots_drawn: int = 0
+## fleet.id -> PackedVector2Array: на точку сдвиг вдоль ребра от головы и поперёк; живёт до шага дыхания
+var offsets: Dictionary = {}
+var breath_left: float = 0.0
+var shown_labels: Array = []  # нарисованные подписи: без изменений не перерисовываем
 
 
 func _init() -> void:
@@ -36,10 +41,18 @@ func bind(game_sim: Sim) -> void:
 	refresh()
 
 
+func _process(delta: float) -> void:
+	breath_left -= delta
+
+
 ## Вызывать каждый кадр после sim.step() или apply_snapshot().
 func refresh() -> void:
 	if sim == null:
 		return
+	var breathe := breath_left <= 0.0
+	if breathe:
+		breath_left = Palette.ANIM_STEP
+		offsets = {}  # заодно забываем улетевшие флоты
 	var positions: Dictionary = {}
 	for star: StarState in sim.stars:
 		positions[star.id] = star.pos
@@ -62,13 +75,19 @@ func refresh() -> void:
 		var dots := mini(fleet.count, MAX_DOTS_PER_FLEET)
 		var tail := minf(SWARM_LENGTH, 12.0 + dots * 1.5)
 		var list: PackedVector2Array = points.get(fleet.owner, PackedVector2Array())
-		for i: int in dots:
-			# Детерминированный разброс по номеру точки; фаза от progress заставляет рой «дышать»
-			var back := fposmod(i * 0.61803, 1.0)
-			var phase := fposmod(sin(i * 12.9898 + fleet.id * 78.233) * 43758.5453, 1.0) * TAU
-			var wobble := sin(phase + fleet.progress * 0.07)
-			var along := maxf(travelled - back * tail + cos(phase * 3.0 + fleet.progress * 0.05) * 4.0, 0.0)
-			list.append(from + dir * along + side * wobble * SWARM_WIDTH * (1.0 - back * 0.6))
+		var spread: PackedVector2Array = offsets.get(fleet.id, PackedVector2Array())
+		if spread.size() != dots:
+			spread.resize(dots)
+			for i: int in dots:
+				# Детерминированный разброс по номеру точки; фаза от progress заставляет рой «дышать»
+				var back := fposmod(i * 0.61803, 1.0)
+				var phase := fposmod(sin(i * 12.9898 + fleet.id * 78.233) * 43758.5453, 1.0) * TAU
+				var wobble := sin(phase + fleet.progress * 0.07)
+				spread[i] = Vector2(-back * tail + cos(phase * 3.0 + fleet.progress * 0.05) * 4.0,
+						wobble * SWARM_WIDTH * (1.0 - back * 0.6))
+			offsets[fleet.id] = spread
+		for offset: Vector2 in spread:
+			list.append(from + dir * maxf(travelled + offset.x, 0.0) + side * offset.y)
 		points[fleet.owner] = list
 		dots_drawn += dots
 		# Поток вейпоинта — цепочка мелких флотов: одно общее число вместо ряби из «1»
@@ -106,7 +125,12 @@ func refresh() -> void:
 		swarm.multimesh.visible_instance_count = list.size()
 		for i: int in list.size():
 			swarm.multimesh.set_instance_transform_2d(i, Transform2D(0.0, list[i]))
-	queue_redraw()
+	var drawn: Array = []
+	for label: Dictionary in labels:
+		drawn.append_array([label["pos"], label["count"], label["owner"]])
+	if drawn != shown_labels:
+		shown_labels = drawn
+		queue_redraw()
 
 
 func _draw() -> void:
