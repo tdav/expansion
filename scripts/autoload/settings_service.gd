@@ -7,7 +7,7 @@ const UI_SCALE_MIN := 1.0
 const UI_SCALE_MAX := 1.5
 ## Сохраняемые поля.
 const KEYS: Array[String] = ["master_volume", "music_volume", "sfx_volume", "fullscreen", "vsync",
-		"ui_scale", "colorblind", "skin", "player_name", "last_server", "game_speed"]
+		"ui_scale", "colorblind", "skin", "player_name", "last_server", "game_speed", "match_log"]
 
 var local_player_id: int = 1
 
@@ -30,6 +30,8 @@ var ui_scale: float = 1.0:
 	set(value):
 		ui_scale = clampf(value, UI_SCALE_MIN, UI_SCALE_MAX)
 var colorblind: bool = false
+## Писать каждый бой в user://match_logs (для разработчика); в веб-версии не действует.
+var match_log: bool = false
 var skin: StringName = &"default"
 var player_name: String = "Игрок"
 var last_server: String = ""
