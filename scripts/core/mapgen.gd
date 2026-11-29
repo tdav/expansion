@@ -2,7 +2,8 @@ class_name MapGen
 ## Генератор карт (дизайн §6): Poisson-disk -> Relative Neighborhood Graph + часть рёбер Delaunay
 ## -> кластеры на больших картах -> максимально удалённые старты -> выравнивание размеров звёзд -> гарнизоны нейтралов.
 ## С командами (Params.teams) старты союзников соседствуют, команды разведены по сторонам, а честность
-## меряется между командами суммарно: меньшая команда получает звёзды богаче.
+## меряется между командами суммарно: при равных командах ценность стартовых зон поровну, при неравных
+## большая команда получает Balance.TEAM_SHARE_LARGER суммы, меньшая — остальное (на игрока — богаче).
 ## Один и тот же Params даёт один и тот же уровень.
 
 enum Specials { NONE, FEW, MANY }
@@ -84,7 +85,8 @@ static func generate(p: MapGen.Params) -> LevelData:
 
 ## Относительная разница «ценности» у стартов: (макс - мин) / макс, 0..1.
 ## Ценность игрока (в командной партии — всей команды) — суммарное производство звёзд не дальше
-## radius_steps рёбер от его звёзд, особые звёзды берутся с весом KIND_WEIGHTS.
+## radius_steps рёбер от его звёзд, особые звёзды берутся с весом KIND_WEIGHTS; у команд разного
+## размера она делится на целевую долю команды (_side_shares).
 ## С кластерами учитывается и разница путей от стартов до ближайшего входа: берётся худшее из двух.
 static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 	if level.players.size() < 2:
@@ -98,7 +100,9 @@ static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 		(sides[key] as Array).append(player.id)
 	var low := INF
 	var high := 0.0
-	for ids: Array in sides.values():
+	var shares := _side_shares(sides.values().map(func(ids: Array) -> int: return ids.size()))
+	for side: int in sides.size():
+		var ids: Array = sides.values()[side]
 		var owned: Array[int] = []
 		for star: StarState in level.stars:
 			if ids.has(star.owner):
@@ -108,6 +112,7 @@ static func fairness(level: LevelData, radius_steps: int = 2) -> float:
 		for star: StarState in level.stars:
 			if near.has(star.id) and near[star.id] <= radius_steps:
 				value += Balance.PROD[star.size] * KIND_WEIGHTS[star.kind]
+		value /= shares[side]
 		low = minf(low, value)
 		high = maxf(high, value)
 	var spread := 1.0 if high <= 0.0 else (high - low) / high
@@ -636,8 +641,9 @@ static func _place_specials(level: LevelData, graph: StarGraph, steps: Dictionar
 
 
 ## Подтягивает самую бедную сторону к самой богатой, меняя размеры нейтралов, не общих для них.
-## groups — старты каждой стороны (без команд — по одному).
+## groups — старты каждой стороны (без команд — по одному). Ценность зоны делится на долю стороны.
 static func _balance_sizes(level: LevelData, graph: StarGraph, groups: Array) -> void:
+	var shares := _side_shares(groups.map(func(group: Array) -> int: return group.size()))
 	var zones: Array[Dictionary] = []
 	for group: Array in groups:
 		var sources: Array[int] = []
@@ -651,11 +657,11 @@ static func _balance_sizes(level: LevelData, graph: StarGraph, groups: Array) ->
 
 	for iteration: int in level.stars.size() * 3:
 		var values := PackedFloat64Array()
-		for zone: Dictionary in zones:
+		for side: int in zones.size():
 			var value := 0.0
-			for id: int in zone:
+			for id: int in zones[side]:
 				value += Balance.PROD[level.stars[id].size] * KIND_WEIGHTS[level.stars[id].kind]
-			values.append(value)
+			values.append(value / shares[side])
 		var poor := 0
 		var rich := 0
 		for i: int in values.size():
@@ -682,6 +688,20 @@ static func _balance_sizes(level: LevelData, graph: StarGraph, groups: Array) ->
 				break
 		if not changed:
 			return
+
+
+## Целевая доля каждой стороны по числу её игроков. Стороны разного размера (только команды, их не
+## больше двух): большая — Balance.TEAM_SHARE_LARGER, меньшая — остальное. Равные — 1.0: деление ничего
+## не меняет, и генерация прежняя бит в бит.
+static func _side_shares(sizes: Array) -> PackedFloat64Array:
+	var shares := PackedFloat64Array()
+	var most: int = sizes.max()
+	for size: int in sizes:
+		if sizes.min() == most:
+			shares.append(1.0)
+		else:
+			shares.append(Balance.TEAM_SHARE_LARGER if size == most else 1.0 - Balance.TEAM_SHARE_LARGER)
+	return shares
 
 
 static func _graph_of(lanes: Array[Vector2i]) -> StarGraph:

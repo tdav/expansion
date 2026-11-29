@@ -2,7 +2,8 @@ extends SceneTree
 ## Турнир ИИ на картах MapGen (--stars, по умолчанию 20; 2 игрока; --limit — игровых секунд на партию):
 ##   --headless --path . -s tools/ai_tournament.gd -- --a hard --b easy --seeds 1..50 [--min 90] [--special none]
 ## --team 2 — командный бой 2 на 2: все боты команды A сложности a, команды B — сложности b.
-## Стороны чередуются по сидам. Победа не в пользу A или ничья по лимиту — не победа A.
+## --teams 3v1 — неравные команды: A — первая (3 игрока), B — вторая (1); стороны не чередуются.
+## Иначе стороны чередуются по сидам. Победа не в пользу A или ничья по лимиту — не победа A.
 ## Exit 1, если доля побед A ниже --min (по умолчанию 90 % для hard, иначе 70 %).
 ## --special few (по умолчанию) — особые звёзды ≈10 %; none — карты только из обычных. Пока MapGen
 ## их не расставляет, это делает сам турнир по сиду: среди нейтралов либо пара телепортов
@@ -15,7 +16,7 @@ const SPECIAL_SHARE := 0.1
 
 func _initialize() -> void:
 	var options := {"a": "hard", "b": "easy", "seeds": "1..50", "min": "", "special": "few", "stars": "", "limit": str(TIME_LIMIT),
-			"team": "1"}
+			"team": "1", "teams": ""}
 	var args := OS.get_cmdline_user_args()
 	for i: int in range(0, args.size() - 1, 2):
 		options[args[i].trim_prefix("--")] = args[i + 1]
@@ -40,15 +41,20 @@ func _initialize() -> void:
 		var params := MapGen.Params.new()
 		params.seed = map_seed
 		var per_side := (options["team"] as String).to_int()
-		params.player_count = 2 * per_side
+		var sizes := Vector2i(per_side, per_side)
+		if options["teams"] != "":
+			var parts: PackedStringArray = (options["teams"] as String).split("v")
+			sizes = Vector2i(parts[0].to_int(), parts[parts.size() - 1].to_int())
+		var teamed := sizes.x > 1 or sizes.y > 1
+		params.player_count = sizes.x + sizes.y
 		params.star_count = (options["stars"] as String).to_int() if options["stars"] != "" \
 				else int(Balance.DEFAULT_STARS[params.player_count])
 		params.map_size = MapGen.SIZES[maxi(Balance.DEFAULT_MAP_SIZE[params.player_count],
 				MapGen.size_for(params.star_count))]
 		params.human_players = 0
-		if per_side > 1:
+		if teamed:
 			for i: int in params.player_count:
-				params.teams.append(1 if i < per_side else 2)
+				params.teams.append(1 if i < sizes.x else 2)
 		var special: bool = options["special"] != "none"
 		params.set("special_stars", 1 if special else 0)  # без такого поля set ничего не делает
 		var level := MapGen.generate(params)
@@ -58,11 +64,11 @@ func _initialize() -> void:
 			if star.kind != StarState.Kind.NORMAL:
 				var name: String = StarState.KIND_NAMES[star.kind]
 				kinds[name] = int(kinds.get(name, 0)) + 1
-		var a_side := 1 + map_seed % 2  # чередуем стороны
-		var a_id := 1 + (a_side - 1) * per_side  # первый игрок стороны A — его и вернёт winner()
+		var a_side := 1 if sizes.x != sizes.y else 1 + map_seed % 2  # равные стороны чередуем
+		var a_id := 1 + (a_side - 1) * sizes.x  # первый игрок стороны A — его и вернёт winner()
 		var bots: Array[AI] = []
 		for player: PlayerState in level.players:
-			var side := player.team if per_side > 1 else player.id
+			var side := player.team if teamed else player.id
 			player.difficulty = (a if side == a_side else b) as PlayerState.Difficulty
 			player.prod_bonus = 1.0  # бонус Hard ставит сам AI
 			bots.append(AI.new(player.id, player.difficulty, player.aggression, map_seed * 10 + player.id))

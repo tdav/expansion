@@ -227,9 +227,10 @@ func test_waypoint_waits_while_closed_then_resumes() -> void:
 	assert_eq(sim.fleets.size(), 0)
 	var stored := floorf(sim.stars[0].ships)
 	assert_gt(stored, 10.0)
-	_run(sim, 6.0)  # 22.9..28.9: открыт с 23
-	assert_gt(sim.next_fleet_id, 0)
-	assert_eq(floorf(sim.stars[0].ships), stored, "накопленные не трогаются")
+	_run(sim, 0.2)  # 22.9..23.1: открылся в 23, пачка на 23 уходит
+	assert_eq(sim.next_fleet_id, 1, "всё накопленное — одним флотом")
+	assert_eq(sim.fleets[0].count, int(stored), "уходят и накопленные за время закрытия")
+	assert_eq(floori(sim.stars[0].ships), 0)
 
 
 # --- пульсар ---

@@ -4,6 +4,8 @@ class_name Sim extends RefCounted
 ## step(dt) принимает реальное время и делает не больше MAX_STEPS_PER_CALL шагов по FIXED_DT;
 ## каждый шаг продвигает партию на FIXED_DT * game_speed игрового времени (elapsed — игровое).
 ## После game_over партия стоит и команды отклоняются.
+## Вейпоинт: раз в Balance.WAYPOINT_BATCH игрового времени звезда шлёт по нему весь целый гарнизон
+## (см. _send_waypoints).
 ##
 ## Команды apply_command:
 ##   {"t":"send","p":1,"src":[0,2],"dst":3,"pct":1.0}   -> cmd_send
@@ -499,6 +501,10 @@ func _tick(dt: float) -> void:
 	elapsed += dt
 	for star: StarState in stars:
 		_produce(star, dt)
+	# границы пачек — кратные WAYPOINT_BATCH от начала партии: одинаковы у всех участников сети и
+	# после снимка (в нём есть t), своих полей пачке не нужно
+	if floorf(before / Balance.WAYPOINT_BATCH) != floorf(elapsed / Balance.WAYPOINT_BATCH):
+		_send_waypoints()
 	_move_fleets(dt)
 	for star: StarState in stars:
 		if star.kind == StarState.Kind.PULSAR and floorf((before + star.phase) / Balance.PULSAR_PERIOD) \
@@ -515,8 +521,7 @@ func _tick(dt: float) -> void:
 		game_over.emit(winner_id)
 
 
-## Вейпоинт пересылает каждый целый произведённый корабль: накопленное и дробь остаются на звезде.
-## Полная звезда не производит, значит и не пересылает (§B.3).
+## Полная звезда не производит. Звезда с вейпоинтом пустеет каждую пачку и до предела не доходит.
 func _produce(star: StarState, dt: float) -> void:
 	var cap := Balance.cap(star)
 	if star.owner == 0 or star.ships >= cap:
@@ -526,14 +531,29 @@ func _produce(star: StarState, dt: float) -> void:
 		if player.id == star.owner:
 			bonus = player.prod_bonus
 	bonus *= cluster_mult(star)
-	var before := floori(star.ships)
 	star.ships = minf(star.ships + Balance.production(star, bonus) * dt, cap)
-	var fresh := floori(star.ships) - before
-	if star.waypoint_target == -1 or fresh < 1:
-		return
-	var path := path_for(star.owner, star.id, star.waypoint_target)
-	if path.size() > 1:
-		_launch(star, fresh, path)
+
+
+## Пачка вейпоинтов: каждая звезда с вейпоинтом шлёт все целые корабли гарнизона (произведённые,
+## прилетевшие, в том числе союзные, и стоявшие раньше) одним флотом; дробь остаётся.
+## Петля по целям вейпоинтов (А→Б→…→А через свои и союзные звёзды) не шлёт — корабли копятся;
+## звезда перед петлёй шлёт. Нет пути (блокиратор, потерян транзит) — корабли остаются.
+func _send_waypoints() -> void:
+	for star: StarState in stars:
+		var count := floori(star.ships)
+		if star.waypoint_target == -1 or star.owner == 0 or count < 1:
+			continue
+		var seen: Dictionary = {star.id: true}
+		var next := star_by_id(star.waypoint_target)
+		while next != null and next.waypoint_target != -1 and friendly(next.owner, star.owner) \
+				and not seen.has(next.id):
+			seen[next.id] = true
+			next = star_by_id(next.waypoint_target)
+		if next == star:
+			continue
+		var path := path_for(star.owner, star.id, star.waypoint_target)
+		if path.size() > 1:
+			_launch(star, count, path)
 
 
 ## Порядок важен: сначала летят все, потом встречи в пути и только затем прибытия.

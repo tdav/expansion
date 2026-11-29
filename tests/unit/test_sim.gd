@@ -128,16 +128,75 @@ func test_capture_emits_signal() -> void:
 	assert_eq(sim.stars[1].ships, 10.0)
 
 
-func test_waypoint_forwards_only_new_ships() -> void:
+func _in_flight(sim: Sim) -> int:
+	var total := 0
+	for fleet: FleetState in sim.fleets:
+		total += fleet.count
+	return total
+
+
+func test_waypoint_sends_whole_garrison_once_per_batch() -> void:
 	var sim := _sim([1, 1, 2], 10.0, 1.0)
 	assert_true(sim.cmd_set_waypoint(1, 0, 1))
-	_run(sim, 10.1)  # S: 0.5/с -> 5 новых кораблей
-	assert_almost_eq(sim.stars[0].ships, 10.0, 0.1)
-	var in_flight := 0
-	for fleet: FleetState in sim.fleets:
-		in_flight += fleet.count
-	# звезда 1 произвела 5 своих и получила долетевшие; всего новых ровно 10
-	assert_almost_eq(sim.stars[1].ships + in_flight, 20.0, 0.1)
+	_run(sim, 0.9)
+	assert_eq(sim.fleets.size(), 0, "до конца пачки звезда не шлёт")
+	_run(sim, 0.2)  # граница пачки на 1,0 с: 10 прежних + 0,5 произведённых
+	assert_eq(floori(sim.stars[0].ships), 0, "целых кораблей не осталось")
+	assert_eq(sim.fleets.size(), 1, "вся пачка — одним флотом")
+	assert_eq(sim.fleets[0].count, 10)
+	assert_almost_eq(sim.stars[0].ships, 0.55, 0.01, "дробная часть осталась и растёт")
+
+
+func test_waypoint_chain_delivers_everything_to_the_end() -> void:
+	var sim := _sim([1, 1, 1, 2], 0.0, 1.0)
+	assert_true(sim.cmd_set_waypoint(1, 0, 1))
+	assert_true(sim.cmd_set_waypoint(1, 1, 2))
+	_run(sim, 10.0)  # S: 0,5/с — каждая звезда произвела по 5
+	sim.players[0].prod_bonus = 0.0
+	_run(sim, 5.0)  # всё в пути долетает
+	assert_eq(sim.fleets.size(), 0)
+	assert_eq(floori(sim.stars[0].ships), 0)
+	assert_eq(floori(sim.stars[1].ships), 0)
+	assert_almost_eq(sim.stars[0].ships + sim.stars[1].ships + sim.stars[2].ships, 15.0, 0.01)
+	# на А и Б остаётся меньше корабля на каждой (дробь ~0,9999 от сложения 1/60 возможна)
+	assert_gt(sim.stars[2].ships, 13.0 - 0.001, "в В пришло всё произведённое на А и Б, кроме дробей")
+
+
+func test_waypoint_star_at_cap_keeps_producing() -> void:
+	var sim := _sim([1, 1, 2], 50.0, 1.0)  # S: предел 50
+	assert_true(sim.cmd_set_waypoint(1, 0, 1))
+	_run(sim, 4.1)
+	# звезда 1 полна и не производит: всё сверх 100 произвела звезда 0 после ухода пачки
+	var total := sim.stars[0].ships + sim.stars[1].ships + _in_flight(sim)
+	assert_almost_eq(total, 100.0 + 0.5 * 3.1, 0.02)
+	assert_lt(sim.stars[0].ships, 2.0, "звезда с автопутём не копит")
+
+
+func test_waypoint_loop_does_not_send() -> void:
+	var sim := _sim([1, 1, 2], 10.0, 1.0)
+	assert_true(sim.cmd_set_waypoint(1, 0, 1))
+	assert_true(sim.cmd_set_waypoint(1, 1, 0))
+	_run(sim, 3.1)
+	assert_eq(sim.next_fleet_id, 0, "А→Б, Б→А: корабли не летают по кругу")
+	assert_almost_eq(sim.stars[0].ships, 11.55, 0.01, "копятся")
+	sim = _sim([1, 1, 1, 2], 10.0, 1.0)
+	assert_true(sim.cmd_set_waypoint(1, 0, 1))
+	assert_true(sim.cmd_set_waypoint(1, 1, 2))
+	assert_true(sim.cmd_set_waypoint(1, 2, 0))
+	_run(sim, 3.1)
+	assert_eq(sim.next_fleet_id, 0, "петля из трёх тоже")
+
+
+func test_waypoint_into_loop_still_sends() -> void:
+	var sim := _sim([1, 1, 1, 2], 10.0, 1.0)
+	assert_true(sim.cmd_set_waypoint(1, 0, 1))
+	assert_true(sim.cmd_set_waypoint(1, 1, 2))
+	assert_true(sim.cmd_set_waypoint(1, 2, 1))
+	_run(sim, 1.1)
+	assert_eq(sim.fleets.size(), 1, "шлёт только звезда перед петлёй")
+	assert_eq(sim.fleets[0].path[0], 0)
+	assert_almost_eq(sim.stars[1].ships, 10.55, 0.01)
+	assert_almost_eq(sim.stars[2].ships, 10.55, 0.01)
 
 
 func test_waypoint_without_path_keeps_ships() -> void:

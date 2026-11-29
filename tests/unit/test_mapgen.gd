@@ -540,3 +540,51 @@ func test_max_attempts_limits_work() -> void:
 	first.map_size = p.map_size
 	first.max_attempts = 0
 	assert_eq(LevelIO.to_json(MapGen.generate(first)), LevelIO.to_json(MapGen.generate(p)), "меньше 1 — как 1")
+
+
+# Доля команды 1 (большей) в суммарной ценности стартовых зон — так же, как считает fairness.
+func _large_share(level: LevelData) -> float:
+	var graph := _graph(level)
+	var values: Array[float] = [0.0, 0.0]
+	for team: int in [1, 2]:
+		var owned: Array[int] = []
+		for star: StarState in level.stars:
+			if star.owner != 0 and level.players[star.owner - 1].team == team:
+				owned.append(star.id)
+		var near := MapGen._hops(graph, owned)
+		for star: StarState in level.stars:
+			if near.has(star.id) and near[star.id] <= 2:
+				values[team - 1] += Balance.PROD[star.size] * MapGen.KIND_WEIGHTS[star.kind]
+	return values[0] / (values[0] + values[1])
+
+
+func test_unequal_teams_get_larger_share() -> void:
+	for teams: Array in [[1, 1, 1, 2], [1, 1, 2]]:
+		for star_count: int in [Balance.DEFAULT_STARS[teams.size()], 120]:
+			var sum := 0.0
+			var fair := 0
+			for map_seed: int in 20:
+				var p := _params(map_seed, star_count, teams.size())
+				p.map_size = MapGen.SIZES[maxi(Balance.DEFAULT_MAP_SIZE[teams.size()], MapGen.size_for(star_count))]
+				p.teams = PackedInt32Array(teams)
+				var level := MapGen.generate(p)
+				var share := _large_share(level)
+				sum += share
+				if MapGen.fairness(level) <= MapGen.FAIRNESS_TARGET:
+					fair += 1
+					# отклонение не больше FAIRNESS_TARGET от целевых долей 70 на 30
+					assert_between(share, 0.67, 0.73, "%s, звёзд %d, seed %d" % [teams, star_count, map_seed])
+			gut.p("%s, звёзд %d: средняя доля большой команды %.3f, честных карт %d из 20" % [teams, star_count, sum / 20, fair])
+			assert_almost_eq(sum / 20, Balance.TEAM_SHARE_LARGER, 0.02, "%s, звёзд %d" % [teams, star_count])
+			assert_gte(fair, 18, "%s, звёзд %d: генератор достигает 70 на 30" % [teams, star_count])
+
+
+func test_side_shares_equal_sides_unchanged() -> void:
+	assert_eq(MapGen._side_shares([1, 1, 1, 1]), PackedFloat64Array([1.0, 1.0, 1.0, 1.0]), "без команд — поровну")
+	assert_eq(MapGen._side_shares([2, 2]), PackedFloat64Array([1.0, 1.0]), "равные команды — поровну")
+	var shares := MapGen._side_shares([3, 1])
+	assert_almost_eq(shares[0], 0.7, 1e-9)
+	assert_almost_eq(shares[1], 0.3, 1e-9)
+	shares = MapGen._side_shares([1, 2])
+	assert_almost_eq(shares[0], 0.3, 1e-9, "порядок сторон любой")
+	assert_almost_eq(shares[1], 0.7, 1e-9)
