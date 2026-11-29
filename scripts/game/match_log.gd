@@ -59,7 +59,9 @@ func apply(cmd: Dictionary, sink: Callable) -> Variant:
 	var star := sim.star_by_id(int(dst)) if LevelIO.is_int(dst) else null
 	if star != null:
 		target = star.owner
-	if cmd.get("t") == "send" and cmd.get("src") is Array and LevelIO.is_number(cmd.get("pct")):
+	# команда может прийти из сети: сравнение числа со строкой — ошибка скрипта
+	var type: Variant = cmd.get("t")
+	if type is String and type == "send" and cmd.get("src") is Array and LevelIO.is_number(cmd.get("pct")):
 		for id: Variant in cmd["src"]:
 			var source := sim.star_by_id(int(id)) if LevelIO.is_int(id) else null
 			if source != null and source.owner == cmd.get("p") and source != star:
