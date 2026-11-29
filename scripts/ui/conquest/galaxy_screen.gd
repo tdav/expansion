@@ -1,5 +1,6 @@
 class_name GalaxyScreen extends Node
-## Экран галактики «Завоевания»: карта (GalaxyView), раунд и счётчики сверху, панель созвездия снизу.
+## Экран галактики «Завоевания»: карта (GalaxyView), таблица участников справа наверху (ConquestTable),
+## панель созвездия снизу.
 ## Ход игрока — выбрать подсвеченную цель и «Атаковать»; ход ИИ — камера летит к цели, стрелка атаки,
 ## «В бой». После боя — волна захвата или «отбито» по ConquestService.last_battle; сбой посреди боя —
 ## «Бой не завершён» и тот же бой заново. Партия всегда сохранена: «Меню» просто уходит.
@@ -12,7 +13,6 @@ const PASS_DELAY := 1.2  # с, пропуск хода без целей
 const TARGET_ZOOM := 0.9  # масштаб, с которым камера подлетает к цели
 const OWN_ZOOM := 0.8  # не ближе этого камера показывает свои владения в начале хода
 const VEIL_TIME := 0.3  # с, проявление экрана из фона
-const ICON_SIZE := 18.0
 const STAR_WORDS: Array[String] = ["звёзд", "звезда", "звезды", "звезды", "звезды", "звёзд", "звёзд", "звёзд", "звёзд", "звёзд"]
 
 var galaxy: Galaxy
@@ -23,11 +23,8 @@ var view: GalaxyView = GalaxyView.new()
 var camera: CameraRig = CameraRig.new()
 var ui: CanvasLayer = CanvasLayer.new()
 var root: Control = Control.new()
-var top_bar: PanelContainer = PanelContainer.new()
+var table: ConquestTable = ConquestTable.new()
 var bottom_bar: PanelContainer = PanelContainer.new()
-var round_label: Label = Label.new()
-var counters: Array[Label] = []  # свои, союзные, вражеские, нейтральные
-var ally_counter: Control
 var info_box: VBoxContainer = VBoxContainer.new()
 var info_title: Label = Label.new()
 var info_text: Label = Label.new()
@@ -57,6 +54,7 @@ func _ready() -> void:
 	camera.background = background
 	add_child(camera)
 	camera.make_current()
+	camera.right_reserve = ConquestTable.WIDTH + ConquestTable.GAP  # вписанная галактика не уходит под таблицу
 	camera.fit()
 	view.camera = camera
 	view.bind(galaxy)
@@ -80,37 +78,8 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(root)
 
-	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 12)
-	root.add_child(top_bar)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 22)
-	top_bar.add_child(top)
-	round_label.add_theme_font_override("font", UiTheme.font(700))
-	round_label.add_theme_color_override("font_color", UiTheme.ACCENT)
-	round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(round_label)
-	var legend: Array[Array] = [["Ваши", GalaxyView.Shape.CIRCLE, view.palette.color_of(1)],
-			["Союзники", GalaxyView.Shape.DIAMOND, UiTheme.TEXT], ["Враги", GalaxyView.Shape.SQUARE, UiTheme.TEXT],
-			["Нейтральные", GalaxyView.Shape.DOT, Palette.NEUTRAL]]
-	for item: Array in legend:
-		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 8)
-		var icon := TextureRect.new()
-		icon.texture = GalaxyView.textures[item[1]]
-		icon.custom_minimum_size = Vector2.ONE * ICON_SIZE
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon.modulate = item[2]
-		cell.add_child(icon)
-		var label := Label.new()
-		cell.add_child(label)
-		counters.append(label)
-		top.add_child(cell)
-		if item[0] == "Союзники":
-			ally_counter = cell
-	# союзников без команд не бывает: пустой счётчик не занимает место
-	ally_counter.visible = galaxy.members.any(func(m: Galaxy.Member) -> bool: return m.team != 0)
+	table.setup(view)
+	root.add_child(table)
 
 	bottom_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 12)
 	bottom_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -143,7 +112,7 @@ func _build_ui() -> void:
 		if action.is_valid():
 			leave(action))
 
-	# плашка смены хода — по центру под верхней полосой
+	# плашка смены хода — по центру наверху
 	plate_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	plate_row.offset_top = 96.0
 	plate_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -160,14 +129,16 @@ func _build_ui() -> void:
 	plate.add_child(plate_label)
 
 	# панели въезжают с краёв, а не появляются рывком
-	for bar: Control in [top_bar, bottom_bar]:
-		bar.modulate.a = 0.0
-		var shift := -16.0 if bar == top_bar else 16.0
-		bar.position.y += shift
-		var tween := bar.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tween.tween_property(bar, "modulate:a", 1.0, FADE_TIME + 0.05)
-		tween.tween_property(bar, "position:y", bar.position.y - shift, FADE_TIME + 0.05)
-	update_counters()
+	# таблица — справа, нижняя панель — снизу
+	for item: Array in [[table, Vector2(16.0, 0.0)], [bottom_bar, Vector2(0.0, 16.0)]]:
+		var panel: Control = item[0]
+		var shift: Vector2 = item[1]
+		panel.modulate.a = 0.0
+		panel.position += shift
+		var home := panel.position - shift  # после сдвига: контейнер уже вырос до минимального размера
+		var tween := panel.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(panel, "modulate:a", 1.0, FADE_TIME + 0.05)
+		tween.tween_property(panel, "position", home, FADE_TIME + 0.05)
 
 	veil.color = UiTheme.BACKGROUND
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -197,7 +168,7 @@ func begin_turn() -> void:
 		return
 	view.clear_attack()
 	view.selected = -1
-	update_counters()
+	table.refresh()
 	var turn := galaxy.turn
 	if turn == 1:
 		show_plate("Раунд %d · Ваш ход" % galaxy.round)
@@ -223,23 +194,6 @@ func begin_turn() -> void:
 	var side := "Вы нападаете вместе" if galaxy.friendly(1, turn) else "Вы защищаете"
 	set_info("ИИ %d нападает на «%s»" % [turn, galaxy.constellations[target - 1].name],
 			"%s · %s" % [side, describe(target)], "В бой", func() -> void: ConquestService.start_battle(target))
-
-
-func update_counters() -> void:
-	var counts: Array[int] = [0, 0, 0, 0]
-	for c: Galaxy.Constellation in galaxy.constellations:
-		if c.owner == 0:
-			counts[3] += 1
-		elif c.owner == 1:
-			counts[0] += 1
-		elif galaxy.friendly(c.owner, 1):
-			counts[1] += 1
-		else:
-			counts[2] += 1
-	var titles: Array[String] = ["Ваши", "Союзники", "Враги", "Нейтральные"]
-	for i: int in counters.size():
-		counters[i].text = "%s %d" % [titles[i], counts[i]]
-	round_label.text = "Раунд %d · Ход: %s" % [galaxy.round, "Вы" if galaxy.turn == 1 else "ИИ %d" % galaxy.turn]
 
 
 ## Плашка по центру: проявляется и съезжает на место за FADE_TIME, держится PLATE_HOLD, гаснет.
@@ -344,7 +298,7 @@ func _replay_battle() -> void:
 			view.play_capture(target, attacker)
 		else:
 			view.play_repelled(target)
-		update_counters())
+		table.refresh())
 	view.played.connect(func() -> void: _after(0.35, begin_turn), CONNECT_ONE_SHOT)
 
 

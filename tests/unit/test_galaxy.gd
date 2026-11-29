@@ -338,3 +338,43 @@ func test_battle_seed_changes_with_round() -> void:
 	assert_true(galaxy.begin_attack(target))
 	assert_ne(galaxy.pending.seed, first)
 	assert_eq(galaxy.pending.seed, hash([galaxy.constellations[target - 1].seed, 2]))
+
+
+func _stats(member: Galaxy.Member) -> Array[int]:
+	return [member.attacks, member.wins, member.losses]
+
+
+func test_resolve_counts_attacks_wins_losses_of_attacker() -> void:
+	var galaxy := _make(17, 2)
+	assert_true(galaxy.begin_attack(galaxy.targets(1)[0]))
+	assert_eq(_stats(galaxy.members[0]), [0, 0, 0] as Array[int], "начатый, но не сыгранный бой ещё не в счёт")
+	galaxy.resolve(true)
+	assert_eq(_stats(galaxy.members[0]), [1, 1, 0] as Array[int], "захват — победа нападавшего")
+	assert_eq(_stats(galaxy.members[1]), [0, 0, 0] as Array[int])
+	assert_true(galaxy.begin_attack(galaxy.targets(2)[0]))
+	galaxy.resolve(false)
+	assert_eq(_stats(galaxy.members[1]), [1, 0, 1] as Array[int], "отбитая атака — поражение нападавшего")
+	assert_eq(_stats(galaxy.members[0]), [1, 1, 0] as Array[int], "защитнику ничего не пишется")
+	galaxy.pass_turn()
+	galaxy.resolve(true)
+	assert_eq(_stats(galaxy.members[0]), [1, 1, 0] as Array[int], "пропуск хода и resolve без боя не в счёт")
+	assert_eq(_stats(galaxy.members[1]), [1, 0, 1] as Array[int])
+
+
+func test_member_stats_saved_and_optional() -> void:
+	var galaxy := _make(18, 3)
+	assert_true(galaxy.begin_attack(galaxy.targets(1)[0]))
+	galaxy.resolve(false)
+	var data: Dictionary = JSON.parse_string(JSON.stringify(galaxy.to_dict()))
+	var copy := Galaxy.from_dict(data)
+	assert_eq(_stats(copy.members[0]), [1, 0, 1] as Array[int])
+	assert_eq(JSON.stringify(copy.to_dict()), JSON.stringify(galaxy.to_dict()), "без потерь")
+	for entry: Dictionary in data.members:
+		for key: String in ["attacks", "wins", "losses"]:
+			entry.erase(key)
+	var old := Galaxy.from_dict(data)
+	assert_not_null(old, "сохранение без статистики открывается")
+	assert_eq(_stats(old.members[0]), [0, 0, 0] as Array[int])
+	for broken: Variant in [-1, "1", 0.5]:
+		(data.members[0] as Dictionary)["wins"] = broken
+		assert_null(Galaxy.from_dict(data), str(broken))
