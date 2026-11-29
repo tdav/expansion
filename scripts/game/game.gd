@@ -23,13 +23,18 @@ const FOG_TINT := Color(0.5, 0.52, 0.62)  # затемнение звезды, �
 
 var sim: Sim
 var local_player_id: int = 1
-var command_sink: Callable  # по умолчанию sim.apply_command; сеть подменяет
+## По умолчанию sim.apply_command; сеть подменяет. Любой подставленный sink оборачивается записью партии.
+var command_sink: Callable:
+	set(sink):
+		command_sink = func(cmd: Dictionary) -> Variant:
+			return sink.call(cmd) if match_log == null else match_log.apply(cmd, sink)
 var restart_sink: Callable
 var menu_sink: Callable
 var next_sink: Callable  # если задан, после победы есть кнопка «Дальше»; в завоевании — переход после боя
 var quit_sink: Callable  # выход из игры после сдачи; по умолчанию SceneTree.quit
 
 var level: LevelData
+var match_log: MatchLog  # null — партия не записывается
 var fog: FogOfWar  # null — тумана войны нет
 var cluster_view: ClusterView
 var special_lanes: SpecialLaneView
@@ -98,6 +103,17 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 			and Visibility.enabled(fog_mode, sim.stars.size()):
 		fog = FogOfWar.new(sim, local_player_id)
 		fog.update(0.0)
+	# в браузере записи нет: файл оттуда не достать
+	if SettingsService.match_log and not MenuScreen.web:
+		var names: Dictionary = {}
+		var difficulty := ""
+		for player: PlayerState in sim.players:
+			names[player.id] = player_name(player.id)
+			if player.is_ai and difficulty.is_empty():
+				difficulty = PlayerState.DIFFICULTY_NAMES[player.difficulty]
+		match_log = MatchLog.new(sim, level, {"mode": str(SceneRouter.Mode.find_key(mode)).to_lower(),
+				"local": local_player_id, "fog": fog != null, "difficulty": difficulty, "names": names})
+		sim.star_captured.connect(match_log.capture)
 
 	background = Background.new()
 	add_child(background)
@@ -303,6 +319,8 @@ func advance(delta: float) -> void:
 	stepping = true
 	sim.step(delta)
 	stepping = false
+	if match_log != null:
+		match_log.tick()
 	# в партии на 3-4 игроков локальный выбывает раньше, чем определится победитель
 	# в сети выбывший остаётся зрителем (а выбывший хост продолжает считать партию)
 	if state == State.PLAYING and mode != SceneRouter.Mode.NETWORK and not sim.side_alive(local_player_id):
@@ -326,6 +344,8 @@ func finish(winner_id: int) -> void:
 	# победа команды — победа и для выбывшего её игрока
 	var won := winner_id != -1 and sim.friendly(winner_id, local_player_id)
 	sim.is_over = true  # после конца туман открывает всё (у клиента сети партию считает хост)
+	if match_log != null:
+		match_log.finish(winner_id, won)
 	pause_menu.visible = false
 	set_state(State.VICTORY if won else State.DEFEAT)
 	Events.game_over.emit(local_player_id if won else winner_id)

@@ -29,9 +29,10 @@ func build() -> void:
 		field(grid, spec[1], slider)
 
 	for spec: Array in [["fullscreen", "Полный экран"], ["vsync", "Вертикальная синхронизация"],
-			["colorblind", "Метки для дальтоников"]]:
-		# в браузере кадры задаёт сама страница, VSync не переключается
-		if web and spec[0] == "vsync":
+			["colorblind", "Метки для дальтоников"],
+			["match_log", "Запись партии (для разработчика)"]]:
+		# в браузере кадры задаёт сама страница, VSync не переключается, а файл записи не достать
+		if web and spec[0] in ["vsync", "match_log"]:
 			continue
 		var check := CheckButton.new()
 		check.button_pressed = SettingsService.get(spec[0])

@@ -8,6 +8,7 @@ var game: Game
 var shade: ColorRect = ColorRect.new()
 var title: Label = Label.new()
 var summary: Label = Label.new()
+var log_label: Label = Label.new()  # где лежит запись партии
 var star_row: Control = Control.new()
 var next_button: Button
 var lit: Array[float] = [0.0, 0.0, 0.0]  # 0..1 на каждую звезду
@@ -51,6 +52,12 @@ func _init(owner_game: Game) -> void:
 	star_row.draw.connect(_draw_stars)
 	box.add_child(star_row)
 	box.add_child(summary)
+	log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	log_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY  # в пути нет пробелов для переноса
+	log_label.custom_minimum_size.x = 560.0
+	log_label.add_theme_font_size_override("font_size", 16)
+	log_label.visible = false
+	box.add_child(log_label)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_theme_constant_override("separation", 12)
@@ -82,6 +89,9 @@ func open(won: bool, stars: int, time_s: float, moves: int, delay: float, winner
 		lines.append(summary.text)
 		summary.text = "\n".join(lines)
 	next_button.visible = won and game.next_sink.is_valid()
+	log_label.visible = game.match_log != null
+	if log_label.visible:
+		log_label.text = "Запись: " + ProjectSettings.globalize_path(game.match_log.path)
 	if conquest:
 		# итог уже записан: last_battle — об этом бое; без подготовленной атаки остаётся «Победа!»/«Поражение»
 		var battle := ConquestService.last_battle
