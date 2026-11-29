@@ -171,6 +171,7 @@ func setup(level_data: LevelData, game_mode: SceneRouter.Mode, game_options: Dic
 	camera.map_size = Vector2(level.size)
 	camera.background = background
 	add_child(camera)
+	fleet_layer.camera = camera
 	input_controller = InputController.new()
 	input_controller.game = self
 	add_child(input_controller)
