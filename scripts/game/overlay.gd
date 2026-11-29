@@ -1,9 +1,8 @@
 class_name GameOverlay extends Node2D
-## То, чего нет во views: вейпоинты, пути остальных источников, рамка выделения,
-## число отправляемых, красный крест и всплывающие надписи. Рисуется поверх звёзд.
+## То, чего нет во views: пути остальных источников, рамка выделения, число отправляемых,
+## красный крест и всплывающие надписи. Рисуется поверх звёзд. Автопути — дочерний WaypointView:
+## Game перерисовывает оверлей каждый кадр, а пунктир так часто менять незачем.
 
-const CHEVRON_STEP := 34.0
-const CHEVRON_SPEED := 40.0  # px/с
 const CROSS_TIME := 0.6
 const POPUP_TIME := 1.1
 const OUTLINE := Color(0.035, 0.047, 0.09)
@@ -12,7 +11,12 @@ var game: Game
 var cross_pos: Vector2 = Vector2.ZERO
 var cross_left: float = 0.0
 var popups: Array[Dictionary] = []  # {"pos","text","color","left"}
-var phase: float = 0.0
+var waypoints: WaypointView = WaypointView.new()
+
+
+func _init() -> void:
+	waypoints.show_behind_parent = true  # под превью и надписями оверлея
+	add_child(waypoints)
 
 
 func show_cross(pos: Vector2) -> void:
@@ -25,7 +29,10 @@ func popup(pos: Vector2, text: String, color: Color) -> void:
 
 
 func _process(delta: float) -> void:
-	phase += delta
+	if game != null:
+		waypoints.sim = game.sim
+		waypoints.palette = game.palette
+		waypoints.player_id = game.local_player_id
 	cross_left = maxf(cross_left - delta, 0.0)
 	for item: Dictionary in popups:
 		item["left"] = float(item["left"]) - delta
@@ -37,31 +44,6 @@ func _draw() -> void:
 		return
 	var sim := game.sim
 	var own := game.palette.color_of(game.local_player_id)
-
-	# Вейпоинты: бегущие шевроны вдоль пути (только свои)
-	for star: StarState in sim.stars:
-		if star.owner != game.local_player_id or star.waypoint_target == -1:
-			continue
-		var path := sim.path_for(star.owner, star.id, star.waypoint_target)
-		# пути сейчас нет: закрыт блокиратор — бледно по маршруту, транзит потерян — бледно напрямую
-		var color := Color(own.lightened(0.4), 0.85 if not path.is_empty() else 0.3)
-		if path.is_empty():
-			path = sim.path_for(star.owner, star.id, star.waypoint_target, true)
-		if path.is_empty():
-			path = PackedInt32Array([star.id, star.waypoint_target])
-		for leg: int in path.size() - 1:
-			if sim.graph.warps.get(path[leg], -1) == path[leg + 1]:
-				continue  # варп показывает дуга телепорт-пары
-			var from := sim.star_by_id(path[leg])
-			var to := sim.star_by_id(path[leg + 1])
-			var dir := from.pos.direction_to(to.pos)
-			var side := dir.orthogonal()
-			var along := StarView.RADII[from.size] + 10.0 + fposmod(phase * CHEVRON_SPEED, CHEVRON_STEP)
-			while along < from.pos.distance_to(to.pos) - StarView.RADII[to.size] - 6.0:
-				var tip := from.pos + dir * along
-				draw_polyline(PackedVector2Array([tip - dir * 8.0 + side * 7.0, tip, tip - dir * 8.0 - side * 7.0]),
-						color, 2.5, true)
-				along += CHEVRON_STEP
 
 	var controller := game.input_controller
 	var mouse := game.camera.screen_to_world(controller.mouse_pos)

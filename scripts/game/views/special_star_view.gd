@@ -10,6 +10,7 @@ var sim: Sim
 var fog: FogOfWar
 var palette: Palette
 var spin: float = 0.0  # только декоративное движение; таймеры берутся из sim.view_time()
+var redraw_left: float = 0.0
 
 
 func bind(game_sim: Sim, view_palette: Palette) -> void:
@@ -17,10 +18,12 @@ func bind(game_sim: Sim, view_palette: Palette) -> void:
 	palette = view_palette
 
 
-## Перерисовка через кадр (рёбра — в другие кадры): геометрия строится на CPU, а 30 Гц движению хватает.
+## Перерисовка шагами Palette.ANIM_STEP: геометрия строится на CPU, а 20 Гц декоративному движению хватает.
 func _process(delta: float) -> void:
 	spin += delta
-	if Engine.get_process_frames() % 2 == 0:
+	redraw_left -= delta
+	if redraw_left <= 0.0:
+		redraw_left = Palette.ANIM_STEP
 		queue_redraw()
 
 

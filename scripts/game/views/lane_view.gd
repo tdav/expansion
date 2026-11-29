@@ -12,6 +12,7 @@ var shown_version: int = -1
 var path: PackedInt32Array = PackedInt32Array()
 var path_color: Color = Color.WHITE
 var phase: float = 0.0
+var redraw_left: float = 0.0
 
 
 func bind(game_sim: Sim) -> void:
@@ -29,14 +30,18 @@ func clear_highlight() -> void:
 	highlight_path(PackedInt32Array(), Color.WHITE)
 
 
-## Каждый кадр перерисовываемся только пока есть превью.
+## Перерисовываемся только пока есть превью, и огоньки бегут шагами Palette.ANIM_STEP: вместе
+## с подсветкой каждый раз заново рисуются все маршруты карты. Смена пути — сразу (highlight_path).
 func _process(delta: float) -> void:
 	if fog != null and fog.version != shown_version:
 		shown_version = fog.version
 		queue_redraw()
 	if path.size() > 1:
 		phase += delta
-		queue_redraw()
+		redraw_left -= delta
+		if redraw_left <= 0.0:
+			redraw_left = Palette.ANIM_STEP
+			queue_redraw()
 
 
 func _draw() -> void:

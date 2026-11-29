@@ -13,6 +13,8 @@ var fog: FogOfWar
 var palette: Palette
 var lanes: Array[Vector2i] = []  # набор маршрутов партии не меняется
 var spin: float = 0.0
+## Рёбра перерисовываются в другие кадры, чем особые звёзды: со сдвигом в полшага.
+var redraw_left: float = Palette.ANIM_STEP / 2.0
 
 
 ## Дуга между телепортами: всегда выгнута в одну сторону, откуда бы ни летели.
@@ -36,7 +38,9 @@ func bind(game_sim: Sim, view_palette: Palette) -> void:
 
 func _process(delta: float) -> void:
 	spin += delta
-	if Engine.get_process_frames() % 2 == 1:
+	redraw_left -= delta
+	if redraw_left <= 0.0:
+		redraw_left = Palette.ANIM_STEP
 		queue_redraw()
 
 
