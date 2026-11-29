@@ -1,6 +1,7 @@
 class_name CameraRig extends Camera2D
-## Камера: вписывание карты, плавные зум к курсору и панорама, тряска при потере звезды.
+## Камера: вписывание карты, плавные зум к курсору и панорама.
 ## В тумане войны пределы камеры — прямоугольник увиденного (area), он растёт плавно.
+## Сама камера вписывается только на старте и при ресайзе окна: вид двигает игрок.
 ## Команды задают цель, _process ведёт к ней; settle() переносит сразу.
 ## Пересчёт экран↔мир — своими формулами: они верны сразу после изменения, не дожидаясь кадра.
 
@@ -12,13 +13,10 @@ const SMOOTH := 0.05  # с: постоянная времени зума и па
 const AREA_SMOOTH := 0.2  # с: то же для расширения пределов
 const HUD_TOP := 60.0
 const HUD_BOTTOM := 130.0
-const SHAKE_TIME := 0.25
-const SHAKE_PX := 2.0
 
 var map_size: Vector2 = Vector2(1920.0, 1080.0)
 var background: Background
 var user_moved: bool = false  # после ручного зума/панорамы ресайз окна не перевписывает
-var shake_left: float = 0.0
 ## px экрана справа, занятые панелью HUD (табличка игроков в бою): вписанная карта под них не заходит.
 ## 0 — панели нет (экран галактики).
 var right_reserve: float = 0.0
@@ -67,7 +65,9 @@ func fly_to_fit() -> void:
 	user_moved = false
 
 
-## Новая открытая область. Пока игрок не трогал камеру, она сама отъезжает вслед за областью.
+## Новая открытая область. Первая вписывается сразу; рост дальше расширяет только пределы
+## панорамы и отдаления (плавно, в _process), а вид не трогает: самопроизвольный
+## зум при каждой новой звезде в бою многих игроков дёргал экран.
 func set_area(rect: Rect2) -> void:
 	if rect == area:
 		return
@@ -75,8 +75,6 @@ func set_area(rect: Rect2) -> void:
 	area = rect
 	if first:
 		fit()
-	elif not user_moved:
-		fly_to_fit()
 
 
 ## Точка мира под курсором остаётся на месте.
@@ -108,10 +106,6 @@ func settle() -> void:
 	_place(1.0)
 
 
-func shake() -> void:
-	shake_left = SHAKE_TIME
-
-
 func _process(delta: float) -> void:
 	# с Ctrl клавиша A — это «выделить всё», а не панорама
 	if not Input.is_key_pressed(KEY_CTRL):
@@ -128,10 +122,6 @@ func _process(delta: float) -> void:
 		var next := lerpf(zoom.x, target_zoom, share)
 		zoom = Vector2.ONE * (target_zoom if absf(next - target_zoom) < 0.001 else next)
 		_place(share)
-	if shake_left > 0.0:
-		shake_left = maxf(shake_left - delta, 0.0)
-		var power := SHAKE_PX if shake_left > 0.0 else 0.0
-		offset = Vector2(randf_range(-power, power), randf_range(-power, power)) / zoom.x
 
 
 ## Положение после смены масштаба: у зума — от точки под курсором, иначе доля share пути к цели.

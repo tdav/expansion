@@ -6,6 +6,7 @@ func before_each() -> void:
 	for player: AudioStreamPlayer in AudioService.sfx_players:
 		player.stop()
 		player.stream = null
+	AudioService.last_played.clear()
 
 
 func after_all() -> void:
@@ -69,3 +70,47 @@ func test_network_player_hears_own_events() -> void:
 	assert_eq(_assigned_streams(), [AudioService.SFX[&"victory"]] as Array[AudioStream])
 	get_tree().current_scene = previous
 	game.free()
+
+
+func test_burst_of_same_sfx_takes_at_most_two_voices() -> void:
+	for i: int in 20:
+		AudioService.play_sfx(&"send")
+	assert_between(_assigned_streams().size(), 1, AudioService.SAME_VOICES)
+
+
+func test_sfx_plays_again_after_interval() -> void:
+	AudioService.play_sfx(&"select")
+	AudioService.sfx_players[0].stream = null
+	AudioService.play_sfx(&"select")
+	assert_eq(_assigned_streams().size(), 0, "внутри интервала — пропуск")
+	# интервал прошёл: метка последнего запуска — на REPEAT_MSEC раньше
+	AudioService.last_played[&"select"] -= AudioService.REPEAT_MSEC
+	AudioService.play_sfx(&"select")
+	assert_eq(_assigned_streams(), [AudioService.SFX[&"select"]] as Array[AudioStream])
+
+
+func test_victory_is_not_muted_by_send_burst() -> void:
+	for i: int in 20:
+		AudioService.play_sfx(&"send")
+	AudioService.play_sfx(&"victory")
+	assert_has(_assigned_streams(), AudioService.SFX[&"victory"])
+	# важный звук пробивается и через занятый пул
+	for player: AudioStreamPlayer in AudioService.sfx_players:
+		player.stream = AudioService.SFX[&"send"]
+		player.play()
+	if AudioService.sfx_players.all(func(p: AudioStreamPlayer) -> bool: return p.playing):
+		AudioService.play_sfx(&"victory")
+		assert_has(_assigned_streams(), AudioService.SFX[&"victory"])
+
+
+func test_frequent_sfx_is_quieter_and_jittered() -> void:
+	AudioService.play_sfx(&"send")
+	var player: AudioStreamPlayer = AudioService.sfx_players.filter(
+			func(p: AudioStreamPlayer) -> bool: return p.stream != null)[0]
+	assert_lt(player.volume_db, -3.0)
+	assert_between(player.pitch_scale, 0.95, 1.05)
+	AudioService.play_sfx(&"victory")
+	var loud: AudioStreamPlayer = AudioService.sfx_players.filter(
+			func(p: AudioStreamPlayer) -> bool: return p.stream == AudioService.SFX[&"victory"])[0]
+	assert_eq(loud.volume_db, 0.0)
+	assert_eq(loud.pitch_scale, 1.0)

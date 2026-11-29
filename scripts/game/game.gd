@@ -444,7 +444,6 @@ func _on_star_captured(star_id: int, old_owner: int, new_owner: int) -> void:
 		overlay.popup(view.star.pos, "+звезда", palette.color_of(new_owner))
 	elif old_owner == local_player_id:
 		view.flash(LOSS_COLOR)
-		camera.shake()
 	else:
 		view.flash(palette.color_of(new_owner))
 	Events.star_captured.emit(star_id, old_owner, new_owner)

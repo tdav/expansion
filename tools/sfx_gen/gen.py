@@ -8,7 +8,6 @@ ffmpeg берётся из переменной FFMPEG, иначе D:/Install/FF
 import array
 import math
 import os
-import random
 import re
 import subprocess
 import sys
@@ -27,7 +26,8 @@ SINE = [(1, 1.0)]
 BELL = [(1, 1.0), (2, 0.35), (3.01, 0.12)]
 PAD = [(1, 1.0), (1.004, 0.6), (2, 0.3), (3, 0.12)]  # 1.004 — лёгкая расстройка, «хорус»
 BRASS = [(1, 1.0), (1.003, 0.5), (2, 0.5), (3, 0.3), (4, 0.18), (5, 0.1)]
-BUZZ = [(1, 1.0), (3, 0.33), (5, 0.15)]
+BUZZ = [(1, 1.0), (3, 0.2), (5, 0.06)]  # отказ: глуше, без резких нечётных обертонов
+SOFT = [(1, 1.0), (2, 0.15)]  # частые звуки интерфейса: почти чистый тон
 
 # Ноты, Гц
 A2, A3, C4, D4, E4, F4, G4, A4, C5, E5, G5, C6 = (
@@ -50,49 +50,37 @@ def tone(buf, start, length, freq, amp, partials=SINE, attack=0.005, decay=3.0, 
         buf[first + i] += amp * env * sum(a * math.sin(phase * k) for k, a in partials)
 
 
-def whoosh(buf, seed, low_hz, high_hz, amp):
-    """Белый шум через полосовой фильтр (state variable), центр плавно едет вверх и чуть назад."""
-    rng = random.Random(seed)
-    lp = bp = 0.0
-    n = len(buf)
-    for i in range(n):
-        x = i / n
-        center = low_hz * (high_hz / low_hz) ** math.sin(x * math.pi * 0.65)
-        f = 2 * math.sin(math.pi * center / RATE)
-        lp += f * bp
-        hp = rng.uniform(-1, 1) - lp - 0.45 * bp  # 0.45 — добротность: меньше — свистит сильнее
-        bp += f * hp
-        buf[i] += amp * bp * math.sin(math.pi * x ** 0.6) ** 2
-
-
 def blank(seconds):
     return [0.0] * int(seconds * RATE)
 
 
 def select():
-    b = blank(0.16)
-    tone(b, 0.0, 0.16, A4 * 2, 0.6, BELL, decay=22)
-    tone(b, 0.025, 0.135, E5 * 2, 0.35, SINE, decay=26)
+    # октавой ниже прежнего и без верхних обертонов: частый звук не должен звенеть
+    b = blank(0.14)
+    tone(b, 0.0, 0.14, A4, 0.6, SOFT, attack=0.006, decay=24)
+    tone(b, 0.02, 0.12, E5, 0.3, SINE, attack=0.006, decay=28)
     return b
 
 
 def click():
     b = blank(0.1)
-    tone(b, 0.0, 0.1, 1200.0, 0.7, BELL, attack=0.002, decay=30, release=0.02, end_freq=800.0)
+    tone(b, 0.0, 0.1, 900.0, 0.7, SOFT, attack=0.004, decay=34, release=0.02, end_freq=650.0)
     return b
 
 
 def deny():
     b = blank(0.3)
     for start, freq in ((0.0, 196.0), (0.13, 174.61)):
-        tone(b, start, 0.14, freq, 0.5, BUZZ, attack=0.008, decay=6, release=0.04)
+        tone(b, start, 0.14, freq, 0.5, BUZZ, attack=0.015, decay=6, release=0.05)
     return b
 
 
 def send():
-    b = blank(0.55)
-    whoosh(b, 7, 250.0, 2600.0, 0.5)
-    tone(b, 0.0, 0.45, C4, 0.12, SINE, attack=0.1, decay=4, release=0.2, end_freq=C5)
+    # мягкий тональный «пик» с быстрым затуханием: серия отправок не сливается в шум,
+    # как прежний whoosh; лёгкий подъём тона — «улетело»
+    b = blank(0.16)
+    tone(b, 0.0, 0.16, E4, 0.6, SOFT, attack=0.006, decay=26, release=0.04, end_freq=G4)
+    tone(b, 0.0, 0.12, E5, 0.12, SINE, attack=0.006, decay=34, release=0.03)
     return b
 
 
