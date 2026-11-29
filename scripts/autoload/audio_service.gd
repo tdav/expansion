@@ -19,9 +19,21 @@ const MUSIC: Dictionary[StringName, AudioStreamOggVorbis] = {
 const CROSSFADE_SEC: float = 1.5
 const SFX_VOICES: int = 8
 const EXIT_DRAIN_MSEC: int = 100  # время аудиопотоку отпустить остановленные потоки при выходе
+## Один и тот же звук не чаще раза в интервал и не больше чем в двух голосах: частые отправки
+## иначе сливались в сплошной шум. Лишние запуски пропускаются, играющие не перебиваются.
+const REPEAT_MSEC: int = 150
+const SAME_VOICES: int = 2
+## Редкие и важные звуки — без ограничений, при занятом пуле перебивают старейший голос.
+const UNLIMITED: Array[StringName] = [&"victory", &"defeat", &"lose"]
+## Частые звуки тише остальных, дБ.
+const VOLUME_DB: Dictionary[StringName, float] = {&"send": -7.0, &"select": -5.0, &"click": -3.0}
+## Частые звуки — со случайной высотой ±5 %, чтобы серия не звучала пулемётом.
+const PITCH_JITTER: Dictionary[StringName, float] = {&"send": 0.05, &"select": 0.05}
 
 var sfx_players: Array[AudioStreamPlayer] = []
 var next_voice: int = 0
+## Имя звука -> Time.get_ticks_msec() последнего запуска.
+var last_played: Dictionary[StringName, int] = {}
 ## Плеер текущего трека; второй доигрывает затухание предыдущего.
 var music_player: AudioStreamPlayer
 var idle_music_player: AudioStreamPlayer
@@ -67,16 +79,31 @@ func play_sfx(name: StringName) -> void:
 	if not SFX.has(name):
 		push_warning("AudioService: неизвестный звук '%s'" % name)
 		return
-	# Свободный голос; если заняты все — перебиваем по кругу.
+	var stream: AudioStream = SFX[name]
+	var now := Time.get_ticks_msec()
+	var unlimited := UNLIMITED.has(name)
+	if not unlimited:
+		if last_played.has(name) and now - last_played[name] < REPEAT_MSEC:
+			return
+		var same := sfx_players.filter(func(p: AudioStreamPlayer) -> bool: return p.playing and p.stream == stream)
+		if same.size() >= SAME_VOICES:
+			return
+	# Свободный голос; если заняты все — перебивают по кругу только важные звуки.
 	var player: AudioStreamPlayer = null
 	for candidate: AudioStreamPlayer in sfx_players:
 		if not candidate.playing:
 			player = candidate
 			break
 	if player == null:
+		if not unlimited:
+			return
 		player = sfx_players[next_voice]
 		next_voice = (next_voice + 1) % SFX_VOICES
-	player.stream = SFX[name]
+	last_played[name] = now
+	player.stream = stream
+	player.volume_db = VOLUME_DB.get(name, 0.0)
+	var jitter: float = PITCH_JITTER.get(name, 0.0)
+	player.pitch_scale = 1.0 + randf_range(-jitter, jitter)
 	player.play()
 
 

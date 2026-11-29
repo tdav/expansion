@@ -41,6 +41,13 @@ func test_slow_mo_lasts_one_real_second_and_restores_speed() -> void:
 	assert_eq(Engine.time_scale, 1.0)
 
 
+## Замедление — только на последней звезде последнего врага: взятая у одного из нескольких
+## противников последняя звезда партию не замедляет.
+func test_slow_mo_condition_ignores_one_of_many_enemies() -> void:
+	assert_eq(GameFx.enemy_stars(_sim([1, 1, 0, 3, 4, 5]), 1), 3, "враг 2 выбит, остальные живы")
+	assert_eq(GameFx.enemy_stars(_sim([1, 1, 0, 1, 1, 1]), 1), 0)
+
+
 func test_slow_mo_restores_speed_when_removed() -> void:
 	var slow := SlowMo.new()
 	add_child(slow)

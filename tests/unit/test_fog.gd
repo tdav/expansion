@@ -147,6 +147,8 @@ func test_camera_bounds_follow_explored_rect() -> void:
 	camera.pan(Vector2(100000, 100000))
 	camera.settle()
 	assert_true(camera.position.x <= game.fog.area.end.x and camera.position.y <= game.fog.area.end.y)
+	var view_zoom := camera.target_zoom
+	var view_position := camera.target_position
 	game.sim.stars[1].owner = 1
 	game.sim.stars[2].owner = 1
 	game.refresh_views(0.1)
@@ -156,9 +158,42 @@ func test_camera_bounds_follow_explored_rect() -> void:
 	for i: int in 240:
 		camera._process(1.0 / 60.0)
 	assert_eq(camera.bounds, game.fog.area)
+	assert_eq(camera.target_zoom, view_zoom, "рост открытого не меняет масштаб")
+	assert_eq(camera.target_position, view_position, "и не двигает вид")
 	camera.fly_to_fit()
 	camera.settle()
 	assert_lt(camera.zoom.x, start_zoom)
+
+
+## Камера вписывается один раз — на старте; дальше увиденное расширяет только пределы.
+## И после «вписать всё» (Home, двойной клик) она не начинает снова ездить за областью.
+func test_explored_growth_does_not_move_camera() -> void:
+	var game := _game()
+	var camera := game.camera
+	for touch: int in 2:
+		if touch == 1:
+			camera.fly_to_fit()
+			camera.settle()
+		var view_zoom := camera.target_zoom
+		var view_position := camera.target_position
+		var limits := camera.bounds
+		game.sim.stars[1 + touch * 2].owner = 1
+		game.refresh_views(0.1)
+		for i: int in 240:
+			camera._process(1.0 / 60.0)
+		assert_gt(camera.bounds.size.x, limits.size.x, "пределы панорамы растут")
+		assert_eq(camera.target_zoom, view_zoom, "масштаб тот же")
+		assert_eq(camera.target_position, view_position, "положение то же")
+		assert_almost_eq(camera.zoom.x, view_zoom, 0.0001)
+
+
+## Потеря звезды — вспышка без тряски камеры.
+func test_star_loss_does_not_shake_camera() -> void:
+	var game := _game()
+	game.sim.star_captured.emit(0, 1, 2)
+	for i: int in 10:
+		game.camera._process(1.0 / 60.0)
+		assert_eq(game.camera.offset, Vector2.ZERO)
 
 
 func test_zoom_interpolates() -> void:
