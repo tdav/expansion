@@ -109,7 +109,8 @@ func on_client_payload(sender_id: String, data: Dictionary) -> bool:
 			if now - window.x >= COMMAND_WINDOW_MS:
 				window = Vector2i(now, 0)
 			windows[sender_id] = window + Vector2i(0, 1)
-			ok = window.y < COMMANDS_PER_WINDOW and game.sim.apply_command(cmd as Dictionary)
+			# через command_sink: так команда клиента попадает в запись партии
+			ok = window.y < COMMANDS_PER_WINDOW and game.command_sink.call(cmd as Dictionary) != false
 	if ok:
 		accepted += 1
 	else:

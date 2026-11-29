@@ -165,6 +165,24 @@ func test_sink_replaced_from_outside_is_still_logged() -> void:
 	assert_false(commands[0]["ok"])
 
 
+func test_host_logs_commands_of_remote_players() -> void:
+	var game := _game()
+	# партия без сети: хосту для приёма команды нужны только игра и слот отправителя
+	var host: NetGameController = autofree(NetGameController.new())
+	autofree(host.status)  # в дерево подпись добавляет setup, а он здесь не зовётся
+	host.game = game
+	host.members = {"guest": 2}
+	assert_true(host.on_client_payload("guest", {"c": {"t": "send", "p": 2, "src": [1], "dst": 5, "pct": 1.0}}))
+	# мусор из сети отклоняется и не роняет запись
+	assert_false(host.on_client_payload("guest", {"c": {"t": 5, "p": 2, "dst": "x"}}))
+	var commands := _of(MatchLog.read_file(game.match_log.path), "cmd").filter(
+			func(r: Dictionary) -> bool: return int(r["c"]["p"]) == 2)
+	assert_eq(commands.size(), 2)
+	assert_true(commands[0]["ok"])
+	assert_gt(int(commands[0]["n"]), 0)
+	assert_false(commands[1]["ok"])
+
+
 func test_log_does_not_change_the_match() -> void:
 	var level := _bots()
 	var logged := _game(level)
