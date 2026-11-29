@@ -193,3 +193,104 @@ func test_backdrop_depends_on_seed() -> void:
 	var shader_material := first.material as ShaderMaterial
 	assert_eq(shader_material.get_shader_parameter("spin"), first.spin, "параметры уходят в шейдер")
 	assert_eq(shader_material.get_shader_parameter("twist"), first.twist)
+
+
+## Экран в окне view с партией на count участников.
+func open_sized(view: Vector2i, count: int, teams: PackedInt32Array) -> GalaxyScreen:
+	ConquestService.new_galaxy(31, count, teams, PlayerState.Difficulty.NORMAL, MapGen.Specials.NONE,
+			Visibility.Mode.OFF)
+	var viewport := SubViewport.new()
+	viewport.size = view
+	add_child_autofree(viewport)
+	var screen: GalaxyScreen = (load(SCENE) as PackedScene).instantiate()
+	viewport.add_child(screen)
+	return screen
+
+
+## «Команда 1 · ваша» — подзаголовок строкой, участник — числом id.
+func table_order(screen: GalaxyScreen) -> Array:
+	return screen.table.rows().map(func(row: Dictionary) -> Variant: return row.get("caption", row.get("id")))
+
+
+func member_row(screen: GalaxyScreen, id: int) -> Dictionary:
+	return screen.table.rows().filter(func(row: Dictionary) -> bool: return row.get("id") == id)[0]
+
+
+func test_table_team_blocks_own_first() -> void:
+	var screen := open_sized(Vector2i(1280, 720), 4, PackedInt32Array([2, 1, 2, 1]))
+	assert_eq(table_order(screen), ["Команда 2 · ваша", 1, 3, "Команда 1 · враги", 2, 4])
+	assert_eq(member_row(screen, 1)["name"], "Вы")
+	assert_eq(member_row(screen, 3)["name"], "ИИ 3")
+	assert_eq([member_row(screen, 1)["shape"], member_row(screen, 3)["shape"], member_row(screen, 2)["shape"]],
+			[GalaxyView.Shape.CIRCLE, GalaxyView.Shape.DIAMOND, GalaxyView.Shape.SQUARE], "формы как на карте")
+
+
+func test_table_without_teams_one_list() -> void:
+	var screen := open()
+	assert_eq(table_order(screen), [1, "Враги", 2, 3])
+
+
+func test_table_numbers_title_and_neutral() -> void:
+	var galaxy := ConquestService.galaxy
+	galaxy.constellations[galaxy.targets(1)[0] - 1].owner = 1
+	galaxy.members[1].attacks = 5
+	galaxy.members[1].wins = 3
+	galaxy.members[1].losses = 2
+	var screen := open()
+	for member: Galaxy.Member in galaxy.members:
+		assert_eq(member_row(screen, member.id)["held"], galaxy.owned_by(member.id).size())
+	var second := member_row(screen, 2)
+	assert_eq([second["attacks"], second["wins"], second["losses"]], [5, 3, 2])
+	assert_eq(screen.table.title, "Раунд 1 · Ход: Вы")
+	assert_eq(screen.table.neutral, galaxy.owned_by(0).size())
+
+
+func test_table_marks_turn_and_eliminated() -> void:
+	var galaxy := ConquestService.galaxy
+	galaxy.turn = 2
+	galaxy.constellations[galaxy.owned_by(3)[0] - 1].owner = 0
+	var screen := open()
+	assert_eq(screen.table.title, "Раунд 1 · Ход: ИИ 2")
+	assert_eq([member_row(screen, 1)["turn"], member_row(screen, 2)["turn"], member_row(screen, 3)["turn"]],
+			[false, true, false])
+	assert_eq([member_row(screen, 2)["out"], member_row(screen, 3)["out"]], [false, true], "без созвездий — серым")
+
+
+## Самый тесный случай: 6 участников двумя командами в окне 1280×720.
+func test_table_six_members_fit_1280x720() -> void:
+	var screen := open_sized(Vector2i(1280, 720), 6, PackedInt32Array([1, 1, 1, 2, 2, 2]))
+	await wait_seconds(0.5)  # панели въезжают с краёв
+	var board := screen.table.get_global_rect()
+	assert_true(Rect2(0, 0, 1280, 720).encloses(board), "таблица целиком на экране: %s" % board)
+	assert_gt(board.position.x, 640.0, "справа")
+	assert_lt(board.position.y, 40.0, "сверху")
+	assert_lt(board.size.x, 400.0, "не полоса на всю ширину")
+	assert_lt(board.end.y, screen.bottom_bar.get_global_rect().position.y, "не налезает на нижнюю панель")
+	assert_true(Rect2(0, 0, 1280, 720).encloses(screen.bottom_bar.get_global_rect()),
+			"нижняя панель после въезда целиком на экране: %s" % screen.bottom_bar.get_global_rect())
+	assert_almost_eq(screen.table.modulate.a, 1.0, 0.01, "проявилась")
+	assert_eq(screen.table.mouse_filter, Control.MOUSE_FILTER_IGNORE, "щелчки проходят к карте")
+
+
+## Ни вписанная галактика, ни вид своих владений не уходят под таблицу.
+func test_map_stays_clear_of_table() -> void:
+	for view: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900)]:
+		var screen := open_sized(view, 6, PackedInt32Array())
+		await wait_seconds(0.5)
+		screen.view._stop_flight()
+		screen.camera.fit()
+		var board := screen.table.get_global_rect()
+		var covered := 0
+		for c: Galaxy.Constellation in screen.galaxy.constellations:
+			if board.has_point(screen.camera.world_to_screen(c.pos)):
+				covered += 1
+		assert_eq(covered, 0, "%s: созвездий под таблицей" % view)
+		# самые широкие владения: ряд в ширину всей досягаемости скопления
+		var middle := screen.galaxy.map_size / 2.0
+		var reach := Galaxy.SPACING * GalaxyView.AREA_REACH
+		for i: int in 3:
+			screen.view.positions[i] = middle + Vector2((i - 1) * reach, 0.0)
+		screen.view.fly_to_area(PackedInt32Array([2, 1, 3]), 2.0)
+		await wait_seconds(GalaxyView.FLY_TIME * 1.5 + 0.5)
+		var right := screen.camera.world_to_screen(screen.view.positions[2])
+		assert_lt(right.x, board.position.x, "%s: крайнее своё созвездие левее таблицы" % view)

@@ -209,8 +209,9 @@ func fly_to_area(ids: PackedInt32Array, zoom_max: float) -> void:
 			area = area.expand(positions[id - 1])
 	area = area.grow(Galaxy.SPACING * AREA_PAD)
 	var zoom := minf(camera.fit_zoom(area), zoom_max)
-	# центр — между панелями HUD, как у CameraRig.fly_to_fit
-	_fly(area.get_center() + Vector2(0.0, (CameraRig.HUD_BOTTOM - CameraRig.HUD_TOP) / 2.0 / zoom), zoom,
+	# центр — между панелями HUD, влево от правой панели, только если область её задевает (как CameraRig.fly_to_fit)
+	var overlap := maxf(area.size.x * zoom / 2.0 + camera.right_reserve - camera.view_size().x / 2.0, 0.0)
+	_fly(area.get_center() + Vector2(overlap, (CameraRig.HUD_BOTTOM - CameraRig.HUD_TOP) / 2.0) / zoom, zoom,
 			FLY_TIME * 1.5)
 
 

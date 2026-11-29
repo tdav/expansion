@@ -7,7 +7,8 @@ class_name Galaxy extends RefCounted
 ## Контракт для W16–W17 (расширять можно, менять нельзя):
 ##   enum Outcome { RUNNING, WON, LOST }; const VERSION := 1
 ##   class Constellation: id (1..N), pos (холст, целые px), seed, stars (100..200), name, owner (0 — нейтральное)
-##   class Member: id (1 — человек), is_ai, team (0 — без команд)
+##   class Member: id (1 — человек), is_ai, team (0 — без команд),
+##     attacks, wins, losses — сыгранные атаки участника и их исходы (W22): победа — созвездие захвачено
 ##   var seed, difficulty, special_stars (MapGen.Specials), fog (Visibility.Mode), map_size (холст),
 ##   speed (индекс Balance.GAME_SPEEDS — скорость всех боёв партии; W18)
 ##   var members, constellations (индекс = id - 1), links (пары id, x < y), round = 1, turn = 1 (id чей ход),
@@ -22,6 +23,7 @@ class_name Galaxy extends RefCounted
 ##   "map_size": [w, h], "members": [{"id", "ai", "team"}], "constellations": [{"id", "pos": [x, y], "seed", "stars",
 ##   "name", "owner"}], "links": [[a, b]], "round", "turn", "battles", "pending", "speed"}.
 ##   "speed" необязательное (сохранения до W18 его не знают): нет поля — Balance.GAME_SPEED_DEFAULT.
+##   У участника необязательные "attacks", "wins", "losses" (сохранения до W22): нет поля — 0.
 
 enum Outcome { RUNNING, WON, LOST }
 
@@ -56,6 +58,9 @@ class Member:
 	var id: int
 	var is_ai: bool
 	var team: int = 0
+	var attacks: int = 0
+	var wins: int = 0
+	var losses: int = 0
 
 
 @warning_ignore("shadowed_global_identifier")
@@ -362,8 +367,13 @@ func battle_params() -> MapGen.Params:
 func resolve(attacker_side_won: bool) -> void:
 	if pending.is_empty():
 		return
+	var attacker := members[int(pending.attacker) - 1]
+	attacker.attacks += 1
 	if attacker_side_won:
-		constellations[int(pending.target) - 1].owner = int(pending.attacker)
+		constellations[int(pending.target) - 1].owner = attacker.id
+		attacker.wins += 1
+	else:
+		attacker.losses += 1
 	battles += 1
 	pending = {}
 	_next_turn()
@@ -387,7 +397,8 @@ func outcome() -> Outcome:
 func to_dict() -> Dictionary:
 	var member_list: Array = []
 	for member: Member in members:
-		member_list.append({"id": member.id, "ai": member.is_ai, "team": member.team})
+		member_list.append({"id": member.id, "ai": member.is_ai, "team": member.team,
+				"attacks": member.attacks, "wins": member.wins, "losses": member.losses})
 	var constellation_list: Array = []
 	for c: Constellation in constellations:
 		constellation_list.append({"id": c.id, "pos": [roundi(c.pos.x), roundi(c.pos.y)], "seed": c.seed,
@@ -448,6 +459,11 @@ static func from_dict(data: Dictionary) -> Galaxy:
 		member.id = i + 1
 		member.is_ai = entry.ai
 		member.team = int(entry.team)
+		for key: String in ["attacks", "wins", "losses"]:
+			var value: Variant = entry.get(key, 0)
+			if not in_range.call(value, 0, 1 << 30):
+				return null
+			member.set(key, int(value))
 		galaxy.members.append(member)
 	var member_count := galaxy.members.size()
 

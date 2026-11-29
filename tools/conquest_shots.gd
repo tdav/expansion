@@ -38,12 +38,11 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## Галактика 2 на 2 после шестидесяти боёв: видны свои, союзные, вражеские и нейтральные владения.
-func _galaxy() -> Galaxy:
-	var galaxy := Galaxy.create(7, 4, PackedInt32Array([1, 1, 2, 2]), PlayerState.Difficulty.NORMAL,
-			MapGen.Specials.FEW, Visibility.Mode.OFF)
+## Галактика после fights боёв: по умолчанию 2 на 2, видны свои, союзные, вражеские и нейтральные владения.
+func _galaxy(count: int = 4, teams: PackedInt32Array = PackedInt32Array([1, 1, 2, 2]), fights: int = 60) -> Galaxy:
+	var galaxy := Galaxy.create(7, count, teams, PlayerState.Difficulty.NORMAL, MapGen.Specials.FEW, Visibility.Mode.OFF)
 	var fight := 0
-	while fight < 60 or galaxy.turn != 1:
+	while fight < fights or galaxy.turn != 1:
 		var target := galaxy.ai_target(galaxy.turn)
 		if target == -1:
 			galaxy.pass_turn()
@@ -124,7 +123,32 @@ func _shots() -> void:
 	screen.queue_free()
 	SettingsService.colorblind = false
 
+	await _tables()
 	await _menus()
+
+
+## Таблица участников: двое, три на одного после боёв (ход ИИ), шестеро командами и режим дальтоников
+## без команд с выбывшим участником.
+func _tables() -> void:
+	var real := ConquestService.galaxy
+	var two := _galaxy(2, PackedInt32Array(), 0)
+	var uneven := _galaxy(4, PackedInt32Array([1, 1, 1, 2]), 40)
+	uneven.turn = 4
+	var six := _galaxy(6, PackedInt32Array([1, 1, 1, 2, 2, 2]), 90)
+	var blind := _galaxy(6, PackedInt32Array(), 90)
+	for id: int in blind.owned_by(5):
+		blind.constellations[id - 1].owner = 0
+	for item: Array in [["two", two, false], ["teams", uneven, false], ["six", six, false], ["blind", blind, true]]:
+		ConquestService.galaxy = item[1]
+		SettingsService.colorblind = item[2]
+		var screen := _open()
+		await _wait(1.6)
+		screen.camera.fly_to_fit()
+		await _save("table_%s" % item[0], 2.0)  # плашка хода успевает погаснуть
+		screen.queue_free()
+		await get_tree().process_frame
+	SettingsService.colorblind = false
+	ConquestService.galaxy = real
 
 
 ## Меню режима, настройки и итог партии; переходы перехватываются.
