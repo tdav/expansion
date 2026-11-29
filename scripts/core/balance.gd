@@ -9,6 +9,7 @@ const SHIELD_MULT := [1.0, 1.5, 2.0, 2.5]
 const PROD_MULT := [1.0, 1.5, 2.0, 2.5]
 const UPGRADE_COST := [0, 20, 40, 60]  # цена уровня i
 const UPGRADE_SWITCH_COOLDOWN := 5.0  # с игрового времени между переводами апгрейда одной звезды
+const WAYPOINT_BATCH := 1.0  # с игрового времени: раз в пачку звезда с вейпоинтом шлёт весь гарнизон
 const PULSAR_PERIOD := 20.0  # с игрового времени между импульсами
 const PULSAR_LOSS := 0.3  # доля гарнизона и флотов, с округлением вниз
 const PULSAR_RADIUS := 180.0  # px: дальше флоты на рёбрах пульсара не задевает
@@ -25,6 +26,8 @@ const FIXED_DT := 1.0 / 60.0
 const MAX_STEPS_PER_CALL := 30
 const MAX_PLAYERS := 6  # на сервере — своя GameHub.MaxMembers
 const MAX_TEAMS := 2
+## Доля большей команды в суммарной ценности стартовых зон, когда команды разного размера (MapGen)
+const TEAM_SHARE_LARGER := 0.7
 const MAX_STARS := 200  # звёзд на карте
 # Кластеры: на картах больше CLUSTER_MIN_STARS их floor(звёзд / CLUSTER_PER_STARS) - 1
 const CLUSTER_MIN_STARS := 100

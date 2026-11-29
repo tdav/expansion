@@ -37,6 +37,22 @@ func test_ally_fleet_reinforces_garrison() -> void:
 	assert_eq(sim.fleets.size(), 0)
 
 
+func test_ally_ships_leave_by_waypoint() -> void:
+	var sim := _sim()
+	sim.stars[2].owner = 1
+	assert_true(sim.cmd_set_waypoint(1, 0, 2), "путь сквозь союзную звезду")
+	assert_true(sim.cmd_send(2, PackedInt32Array([1]), 0, 0.5), "союзник шлёт 10 в звезду с автопутём")
+	_run(sim, 4.9)  # союзный флот долетел (400 px), следующая пачка — на 5-й секунде
+	assert_eq(sim.stars[0].owner, 1)
+	assert_gte(floori(sim.stars[0].ships), 10, "влились в гарнизон")
+	_run(sim, 0.2)
+	assert_eq(floori(sim.stars[0].ships), 0, "ушли вместе с остальными")
+	var last: FleetState = sim.fleets[sim.fleets.size() - 1]
+	assert_eq(last.path[0], 0)
+	assert_eq(last.owner, 1)
+	assert_gte(last.count, 10)
+
+
 func test_send_to_ally_allowed() -> void:
 	var sim := _sim()
 	assert_true(sim.apply_command({"t": "send", "p": 1, "src": [0], "dst": 1, "pct": 0.5}))

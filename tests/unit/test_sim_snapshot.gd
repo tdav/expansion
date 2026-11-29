@@ -48,6 +48,24 @@ func test_restored_sim_continues_identically() -> void:
 	assert_eq(copy.to_snapshot(), sim.to_snapshot())
 
 
+# Пачки автопутя отсчитываются от игрового времени снимка: новых полей нет, и копия, поднятая из
+# снимка посреди пачки, шлёт в те же моменты, что и оригинал.
+func test_waypoint_batches_same_after_restore_and_rerun() -> void:
+	var one := _busy_sim()
+	var two := _busy_sim()
+	assert_eq(two.to_snapshot(), one.to_snapshot(), "два прогона совпадают")
+	var copy := Sim.from_level(LevelIO.load_file(DUEL)["level"] as LevelData)
+	assert_true(copy.apply_snapshot(_wire(one)))
+	var before := one.next_fleet_id
+	for i: int in 300:
+		one.step(Balance.FIXED_DT)
+		two.step(Balance.FIXED_DT)
+		copy.step(Balance.FIXED_DT)
+	assert_gte(one.next_fleet_id - before, 4, "за 5 с автопуть отправил пачки")
+	assert_eq(two.to_snapshot(), one.to_snapshot())
+	assert_eq(copy.to_snapshot(), one.to_snapshot())
+
+
 # Отображение держит ссылки на StarState и массивы Sim
 func test_snapshot_keeps_star_references() -> void:
 	var sim := _busy_sim()
