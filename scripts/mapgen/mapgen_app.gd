@@ -58,7 +58,10 @@ func _ready() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("v_separation", 8)
 	panel.add_child(grid)
-	seed_box = _spin(grid, "Seed", 0, 999999999, 1)
+	seed_box = _spin(grid, "Номер карты", 0, 999999999, 1)
+	# подсказку показывает тот элемент, над которым курсор, — это вложенное поле ввода
+	seed_box.tooltip_text = "Одинаковый номер и настройки дают одинаковую карту"
+	seed_box.get_line_edit().tooltip_text = seed_box.tooltip_text
 	stars_box = _spin(grid, "Звёзд", 4, Balance.MAX_STARS, 20)
 	clusters_box = _spin(grid, "Кластеров", 0, Balance.CLUSTER_MAX, 0)
 	players_box = _spin(grid, "Игроков", 2, Balance.MAX_PLAYERS, 2)
@@ -89,10 +92,10 @@ func _ready() -> void:
 	special_option.select(MapGen.Specials.NONE)
 	_row(grid, "Особые звёзды", special_option)
 
-	random_seed_check.text = "NEW берёт новый seed"
+	random_seed_check.text = "Новой карте — новый номер"
 	random_seed_check.button_pressed = true
 	panel.add_child(random_seed_check)
-	_button(panel, "NEW", on_new_pressed)
+	_button(panel, "Новая карта", on_new_pressed)
 	_button(panel, "Открыть", func() -> void: open_dialog.popup_centered_ratio(0.6))
 	_button(panel, "Сохранить как…", func() -> void: save_dialog.popup_centered_ratio(0.6))
 	panel.add_child(HSeparator.new())
