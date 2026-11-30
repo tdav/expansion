@@ -68,7 +68,31 @@ $html = $html.Replace($anchor, @'
 [System.IO.File]::WriteAllText($page, $html, [System.Text.UTF8Encoding]::new($false))
 
 $size = (Get-ChildItem -LiteralPath $web -File | Measure-Object Length -Sum).Sum / 1MB
-Add-Content -LiteralPath $log -Value ("=== ok, {0:N1} МБ" -f $size) -Encoding utf8
-Write-Host ("`nВЕБ-СБОРКА ГОТОВА: {0}  ({1:N1} МБ)" -f $web, $size)
+
+# Готовые .br и .gz рядом с файлом: сервер отдаёт их вместо оригинала и сам ничего не сжимает. Пишутся после
+# оригинала — сервер не возьмёт сжатый файл старше него.
+Write-Host 'сжатие: br и gz (около минуты)'
+$packed = 0L
+foreach ($file in Get-ChildItem -LiteralPath $web -File | Where-Object Extension -In '.wasm', '.pck', '.js', '.html') {
+	$sizes = @{}
+	foreach ($suffix in '.br', '.gz') {
+		$target = $file.FullName + $suffix
+		$source = [System.IO.File]::OpenRead($file.FullName)
+		$output = [System.IO.File]::Create($target)
+		$level = [System.IO.Compression.CompressionLevel]::SmallestSize
+		$stream = if ($suffix -eq '.br') { [System.IO.Compression.BrotliStream]::new($output, $level) }
+			else { [System.IO.Compression.GZipStream]::new($output, $level) }
+		try { $source.CopyTo($stream) } finally { $stream.Dispose(); $output.Dispose(); $source.Dispose() }
+		$sizes[$suffix] = (Get-Item -LiteralPath $target).Length
+		# не сжалось — раздаётся оригинал
+		if ($sizes[$suffix] -ge $file.Length) { Remove-Item -LiteralPath $target } else { $packed += $sizes[$suffix] }
+	}
+	$line = '  {0,-32} {1,11:N0} -> br {2,11:N0}, gz {3,11:N0} байт' -f $file.Name, $file.Length, $sizes['.br'], $sizes['.gz']
+	Add-Content -LiteralPath $log -Value $line -Encoding utf8
+	Write-Host $line
+}
+
+Add-Content -LiteralPath $log -Value ("=== ok, {0:N1} МБ и сжатые копии {1:N1} МБ" -f $size, ($packed / 1MB)) -Encoding utf8
+Write-Host ("`nВЕБ-СБОРКА ГОТОВА: {0}  ({1:N1} МБ и сжатые копии {2:N1} МБ)" -f $web, $size, ($packed / 1MB))
 Write-Host 'Положите папку wwwroot рядом с Expansion.Server.exe и откройте http://<адрес сервера>:5080/'
 exit 0

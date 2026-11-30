@@ -6,4 +6,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Веб-сборка игры (tools/build_web.ps1) едет в публикацию: build/wwwroot -> wwwroot. Это не Content:
+       обычная сборка и тесты файлы игры не трогают. Публикация прямо в build/ (профиль win-x64) пропускается -
+       там папка уже на месте. CopyToPublishDirectory=Always: берётся и более старая по дате сборка. -->
+  <Target Name="PublishWebBuild" BeforeTargets="ComputeResolvedFilesToPublishList">
+    <PropertyGroup>
+      <WebBuildDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', '..', 'build', 'wwwroot'))</WebBuildDir>
+      <WebPublishTarget>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'wwwroot'))</WebPublishTarget>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(WebBuildDir)' != '$(WebPublishTarget)'">
+      <WebBuildFile Include="$(WebBuildDir)**" />
+      <ResolvedFileToPublish Include="@(WebBuildFile)" RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+                             CopyToPublishDirectory="Always" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+    <Warning Condition="'$(WebBuildDir)' != '$(WebPublishTarget)' and !Exists('$(WebBuildDir)index.html')"
+             Text="Веб-версия игры не попала в публикацию: нет $(WebBuildDir)index.html. Соберите её: pwsh tools/build_web.ps1" />
+  </Target>
+
 </Project>
