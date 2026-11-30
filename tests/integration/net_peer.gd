@@ -58,6 +58,8 @@ class Peer:
 	var stage: int = 0  # teams: что уже сделано
 	var stage_at: float = 0.0
 	var lobby_ms: int = 0
+	var target_id: int = -1  # match: общая цель группового автопути клиента
+	var max_waypoints: int = 0  # match: сколько звёзд игрока 2 одновременно слали на одну
 	var last_ships: float = 0.0  # teams: корабли союзной звезды 1 в прошлом кадре
 	var last_incoming: int = 0  # teams: летело к ней подкрепления в прошлом кадре
 
@@ -229,7 +231,11 @@ class Peer:
 						"remote": game.sim.players[1].is_remote})
 			elif scenario == "quit" and game.sim.elapsed > LEAVE_AT:
 				finish({"quit": true})
+			if scenario == "match":
+				_count_waypoints()
 		else:
+			if scenario == "match":
+				_group_waypoint()
 			if scenario == "leave" and game.sim.elapsed > LEAVE_AT:
 				finish({"left": true, "elapsed": game.sim.elapsed})
 				return
@@ -241,7 +247,34 @@ class Peer:
 		if game.state == Game.State.VICTORY or game.state == Game.State.DEFEAT:
 			finish({"winner": game.sim.winner(), "elapsed": game.sim.elapsed, "state": game.state,
 					"accepted": controller.accepted, "rejected": controller.rejected,
-					"ai_moves": game.sim.moves_of(1), "speed": game.sim.game_speed})
+					"ai_moves": game.sim.moves_of(1), "speed": game.sim.game_speed, "waypoints": max_waypoints})
+
+	## match: клиент один раз выделяет все звёзды и щёлкает правой по своей; через 3 с снимает так же.
+	func _group_waypoint() -> void:
+		var own: Array = game.sim.stars.filter(
+				func(s: StarState) -> bool: return s.owner == game.local_player_id)
+		if (stage == 0 and own.size() < 3) or (stage == 1 and game.sim.elapsed < stage_at + 3.0) or stage > 1:
+			return
+		if stage == 0:
+			stage_at = game.sim.elapsed
+			target_id = (own.back() as StarState).id
+			var ids: Array[int] = []
+			ids.assign(own.map(func(s: StarState) -> int: return s.id))
+			game.input_controller.select(ids)
+		stage += 1
+		for pressed: bool in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_RIGHT
+			event.position = game.camera.world_to_screen(game.sim.star_by_id(target_id).pos)
+			event.pressed = pressed
+			game.input_controller.handle(event)
+
+	func _count_waypoints() -> void:
+		var per_target: Dictionary = {}
+		for star: StarState in game.sim.stars:
+			if star.owner == 2 and star.waypoint_target != -1:
+				per_target[star.waypoint_target] = int(per_target.get(star.waypoint_target, 0)) + 1
+				max_waypoints = maxi(max_waypoints, per_target[star.waypoint_target])
 
 	## teams и fog: наблюдения каждый кадр, после конца партии — результат.
 	func _observe(controller: NetGameController) -> void:
