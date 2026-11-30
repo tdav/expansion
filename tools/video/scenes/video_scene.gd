@@ -318,6 +318,7 @@ func _paint() -> void:
 		if not label.is_empty():
 			var wide := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 			var place := Vector2(rect.get_center().x - wide / 2.0, rect.end.y + 40.0)
+			place.x = clampf(place.x, 14.0, SCREEN.x - wide - 14.0)  # у боевой панели подпись не уходит за край
 			# под курсором игра рисует тултип — тогда подпись уходит наверх
 			if place.y > SCREEN.y - 140.0 or (game != null and rect.has_point(cursor)):
 				place.y = rect.position.y - 22.0
