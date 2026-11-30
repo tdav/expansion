@@ -3,7 +3,9 @@ class_name InputController extends Node
 ##
 ## ЛКМ по своей звезде — выбрать (Shift — добавить/убрать), по чужой при выделении — отправить.
 ## Drag от своей звезды к любой цели — отправить (так шлют подкрепление своей).
-## ПКМ-drag от своей звезды — вейпоинт, ПКМ по звезде с вейпоинтом — снять.
+## ПКМ-щелчок по звезде при выделении — вейпоинт на неё всем выделенным, повторный — снять у всех.
+## ПКМ-drag от своей звезды — вейпоинт ей, от выделенной — всему выделению.
+## ПКМ-щелчок по своей звезде без других выделенных — снять её вейпоинт.
 
 const DRAG_THRESHOLD := 8.0  # px экрана
 const CLICK_MARGIN := 6.0  # px мира вокруг радиуса звезды
@@ -148,10 +150,14 @@ func select(ids: Array[int]) -> void:
 func preview_sources() -> Array[int]:
 	if game.upgrade_menu.star_id != -1:
 		return []
+	if press_action == &"waypoint":
+		var sources := _waypoint_sources(hovered)
+		# щелчок, который снимет вейпоинты, путь не обещает
+		return [] if hovered == press_star and _all_aim_at(sources, hovered) else sources
 	if dragging:
 		if not _is_own(press_star):
 			return []
-		if press_action == &"select" and selection.has(press_star):
+		if selection.has(press_star):
 			return selection
 		return [press_star]
 	# по своей звезде клик выбирает, а не отправляет — путь не показываем
@@ -194,13 +200,17 @@ func refresh() -> void:
 
 func _release(under: int, shift: bool) -> void:
 	if press_action == &"waypoint":
-		if not _is_own(press_star) or under == -1:
+		if press_star == -1 or under == -1:
 			return
-		if under != press_star:
-			if not game.issue({"t": "wp", "p": game.local_player_id, "src": press_star, "dst": under}):
-				_refuse(under)
-		elif game.sim.star_by_id(under).waypoint_target != -1:
-			game.issue({"t": "wpc", "p": game.local_player_id, "src": under})
+		var sources := _waypoint_sources(under)
+		if sources.is_empty():
+			if under == press_star and _is_own(under) and game.sim.star_by_id(under).waypoint_target != -1:
+				_clear_waypoint(under)
+		elif under == press_star and _all_aim_at(sources, under):
+			for id: int in sources:
+				_clear_waypoint(id)
+		else:
+			_set_waypoints(sources, under)
 		return
 
 	# вернулись на ту же звезду — дрогнувшая мышь, а не drag: обрабатываем как клик
@@ -242,6 +252,52 @@ func _send(sources: Array[int], dst: int) -> void:
 	var src: Array = sources.filter(func(id: int) -> bool: return id != dst)
 	if not game.issue({"t": "send", "p": game.local_player_id, "src": src, "dst": dst, "pct": game.send_pct}):
 		_refuse(dst)
+
+
+## Кому поставит вейпоинт ПКМ, отпущенная над under: щелчок — выделению, drag — звезде или её выделению.
+func _waypoint_sources(under: int) -> Array[int]:
+	var sources: Array[int] = []
+	if press_star == -1:
+		return sources
+	if under == press_star or selection.has(press_star):
+		sources.assign(selection)
+	else:
+		sources.append(press_star)
+	# drag считается от своей звезды: потеряли её, пока тянули, — команды нет
+	if under != press_star and not _is_own(press_star):
+		sources.clear()
+	sources.assign(sources.filter(func(id: int) -> bool: return id != under and _is_own(id)))
+	return sources
+
+
+func _all_aim_at(ids: Array[int], target: int) -> bool:
+	return not ids.is_empty() and ids.all(
+			func(id: int) -> bool: return game.sim.star_by_id(id).waypoint_target == target)
+
+
+## Вейпоинт всем sources, кому есть путь. Последняя команда побеждает петлю: если цепочка вейпоинтов
+## dst через свои звёзды ведёт к звезде, которой его только что поставили, у dst он снимается —
+## иначе не слал бы никто в петле.
+func _set_waypoints(sources: Array[int], dst: int) -> void:
+	var accepted: Dictionary = {}
+	for src: int in sources:
+		if game.issue({"t": "wp", "p": game.local_player_id, "src": src, "dst": dst}):
+			accepted[src] = true
+	if accepted.is_empty():
+		_refuse(dst)
+		return
+	var seen: Dictionary = {}
+	var id := dst
+	while _is_own(id) and not seen.has(id):
+		seen[id] = true
+		id = game.sim.star_by_id(id).waypoint_target
+		if accepted.has(id):
+			_clear_waypoint(dst)
+			return
+
+
+func _clear_waypoint(id: int) -> void:
+	game.issue({"t": "wpc", "p": game.local_player_id, "src": id})
 
 
 func _refuse(target: int) -> void:
