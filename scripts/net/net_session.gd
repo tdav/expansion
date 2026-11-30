@@ -27,6 +27,10 @@ signal snapshot_received(data: Dictionary)  # только у клиента: "s
 
 const PROTOCOL_VERSION := 2  # 2: до 6 игроков в партии
 const DEFAULT_PORT := 5080
+## Схемы адреса -> [схема WebSocket, порт по умолчанию]. Без схемы — ws и DEFAULT_PORT.
+const SCHEMES: Dictionary[String, Array] = {
+	"ws": ["ws", 80], "http": ["ws", 80], "wss": ["wss", 443], "https": ["wss", 443],
+}
 ## Команда клиента крошечная; всё крупнее — мусор или попытка подвесить хост.
 const MAX_CLIENT_PAYLOAD := 4096
 ## Сервер рвёт соединение на сообщениях больше 256 КБ. Предел — для payload уже после экранирования
@@ -56,22 +60,34 @@ func _ready() -> void:
 	client.message.connect(on_message)
 
 
-## "IP[:порт]" -> адрес хаба; пусто, если строка не годится.
+## "хост[:порт]" или "ws|wss|http|https://хост[:порт][/]" -> адрес хаба; пусто, если строка не годится.
+## Единственное место разбора: сюда же приходит адрес страницы из браузера.
 static func hub_url(address: String) -> String:
-	var parts := address.strip_edges().split(":")
+	var rest := address.strip_edges()
+	var scheme := "ws"
+	var port := DEFAULT_PORT
+	var scheme_end := rest.find("://")
+	if scheme_end >= 0:
+		var known: Array = SCHEMES.get(rest.left(scheme_end).to_lower(), [])
+		if known.is_empty():
+			return ""
+		scheme = known[0]
+		port = known[1]
+		# адрес, скопированный из браузера, кончается на «/»
+		rest = rest.substr(scheme_end + 3).trim_suffix("/")
+	var parts := rest.split(":")
 	if parts.size() > 2 or parts[0].is_empty():
 		return ""
 	for bad: String in [" ", "/", "?", "#", "@"]:
 		if parts[0].contains(bad):
 			return ""
-	var port := DEFAULT_PORT
 	if parts.size() == 2:
 		if not parts[1].is_valid_int():
 			return ""
 		port = parts[1].to_int()
 	if port < 1 or port > 65535:
 		return ""
-	return "ws://%s:%d/game" % [parts[0], port]
+	return "%s://%s:%d/game" % [scheme, parts[0], port]
 
 
 ## Раскладывает участников по слотам. choices: id игрока -> -1 (человек) или PlayerState.Difficulty.
@@ -96,7 +112,7 @@ static func assign_slots(player_ids: Array[int], choices: Dictionary, members: A
 func connect_server(address: String, name_text: String) -> void:
 	var url := hub_url(address)
 	if url.is_empty():
-		failed.emit("Адрес должен быть вида IP или IP:порт.")
+		failed.emit("Адрес должен быть вида IP, IP:порт или https://адрес.")
 		return
 	close()
 	player_name = name_text

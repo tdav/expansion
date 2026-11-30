@@ -36,7 +36,7 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## url вида ws://host:5080/game. Об успехе сообщит connected.
+## url вида ws://host:5080/game или wss://host:443/game. Об успехе сообщит connected.
 func connect_to(url: String) -> Error:
 	close()
 	var peer := WebSocketPeer.new()
