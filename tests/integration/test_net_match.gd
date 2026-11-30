@@ -270,7 +270,7 @@ func test_client_follows_host_speed() -> void:
 	client.apply_host_snapshot(sent[0])
 	assert_eq(client.game.sim.game_speed, 0.25)
 	client.game.hud.refresh()
-	assert_eq(client.game.hud.speed_label.text, "Скорость: Медленная")
+	assert_eq(client.game.hud.speed_label.text, "Медленная")
 	for role: NetGameController in [host, client]:
 		for key: Key in [KEY_EQUAL, KEY_MINUS, KEY_F]:
 			var event := InputEventKey.new()

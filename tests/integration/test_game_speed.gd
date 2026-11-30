@@ -119,10 +119,10 @@ func test_hud_shows_fixed_speed_without_slider() -> void:
 	var game := _battle({"speed": 1.0})
 	assert_eq(game.hud.find_children("*", "Slider", true, false).size(), 0, "ползунка скорости нет")
 	game.hud.refresh()
-	assert_eq(game.hud.speed_label.text, "Скорость: Очень быстрая")
+	assert_eq(game.hud.speed_label.text, "Очень быстрая")
 	game.set_speed(0.5)
 	game.hud.refresh()
-	assert_eq(game.hud.speed_label.text, "Скорость: Нормальная")
+	assert_eq(game.hud.speed_label.text, "Нормальная")
 
 
 func test_no_speed_keys_in_battle() -> void:

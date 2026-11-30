@@ -120,8 +120,8 @@ func test_mouse_passes_through() -> void:
 		assert_eq((child as Control).mouse_filter, Control.MOUSE_FILTER_IGNORE, child.name)
 
 
-## В положении «вся карта» ни одна звезда не лежит под табличкой, а масштаб от этого не страдает:
-## карта 16:9 уходит левее, в свободное поле.
+## В положении «вся карта» ни одна звезда не лежит под панелью, а карта не мельче, чем при прежней
+## раскладке с полосами сверху (60) и снизу (130): место под ними теперь её.
 func test_fit_keeps_stars_clear_of_board() -> void:
 	for view: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900)]:
 		for map_seed: int in [1, 2, 7]:
@@ -137,7 +137,7 @@ func test_fit_keeps_stars_clear_of_board() -> void:
 			var game := _battle(MapGen.generate(params), {}, viewport)
 			await wait_process_frames(3)
 			game.camera.fit()
-			var board := game.hud.scoreboard.get_global_rect()
+			var board := game.hud.panel.get_global_rect()
 			var covered: Array[int] = []
 			for star: StarState in game.sim.stars:
 				var radius := StarView.RADII[star.size] * game.camera.zoom.x
@@ -145,14 +145,13 @@ func test_fit_keeps_stars_clear_of_board() -> void:
 				if Rect2(spot - Vector2.ONE * radius, Vector2.ONE * radius * 2.0).intersects(board):
 					covered.append(star.id)
 				assert_true(Rect2(Vector2.ZERO, view).has_point(spot), "звезда %d на экране" % star.id)
-			assert_eq(covered, [] as Array[int], "%s, seed %d: звёзды под табличкой" % [view, map_seed])
-			var zoom := game.camera.zoom.x
-			game.camera.right_reserve = 0.0
-			assert_almost_eq(zoom, game.camera.fit_zoom(Rect2(Vector2.ZERO, game.camera.map_size)), 0.001,
-					"резерв не уменьшил карту")
+			assert_eq(covered, [] as Array[int], "%s, seed %d: звёзды под панелью" % [view, map_seed])
+			var map := game.camera.map_size
+			var before := minf((view.x - 276.0) / map.x, (view.y - 190.0) / map.y)
+			assert_gt(game.camera.zoom.x, before, "карта не мельче прежней")
 
 
-## Самый тесный случай: 6 игроков в двух командах (больше всего строк) в окне 1280×720.
+## Больше всего строк: 6 игроков в двух командах — таблица целиком внутри панели, ниже «Меню».
 func test_six_players_fit_1280x720() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1280, 720)
@@ -160,12 +159,13 @@ func test_six_players_fit_1280x720() -> void:
 	var game := _battle(_level([10, 20, 30, 40, 50, 60], [1, 1, 1, 2, 2, 2]), {}, viewport)
 	await wait_process_frames(3)
 	var board := game.hud.scoreboard.get_global_rect()
-	var bottom := (game.hud.forces.get_parent().get_parent() as Control).get_global_rect()
-	var menu: Button = game.hud.root.find_children("*", "Button", true, false).filter(
-			func(b: Button) -> bool: return b.text == "Меню")[0]
+	var menu := game.hud.menu_button
+	assert_eq(menu.text, "Меню")
 	assert_eq(game.hud.scoreboard.rows().size(), 6)
 	assert_true(Rect2(0, 0, 1280, 720).encloses(board), "табличка целиком на экране: %s" % board)
-	assert_lt(board.end.y, bottom.position.y, "не налезает на нижнюю панель")
+	assert_true(game.hud.panel.get_global_rect().encloses(board), "внутри панели")
+	assert_almost_eq(board.size.y, 9 * game.hud.scoreboard.row_height, 0.5, "шапка, 2 команды и 6 строк")
+	assert_lt(board.end.y, game.hud.forces.get_global_rect().position.y, "не налезает на «Силы»")
 	assert_false(board.intersects(menu.get_global_rect()), "не закрывает «Меню»")
 	assert_gt(board.position.y, menu.get_global_rect().end.y, "висит под «Меню»")
 	assert_gt(board.position.x, 640.0, "справа")

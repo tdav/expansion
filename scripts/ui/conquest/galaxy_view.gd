@@ -211,7 +211,7 @@ func fly_to_area(ids: PackedInt32Array, zoom_max: float) -> void:
 	var zoom := minf(camera.fit_zoom(area), zoom_max)
 	# центр — между панелями HUD, влево от правой панели, только если область её задевает (как CameraRig.fly_to_fit)
 	var overlap := maxf(area.size.x * zoom / 2.0 + camera.right_reserve - camera.view_size().x / 2.0, 0.0)
-	_fly(area.get_center() + Vector2(overlap, (CameraRig.HUD_BOTTOM - CameraRig.HUD_TOP) / 2.0) / zoom, zoom,
+	_fly(area.get_center() + Vector2(overlap, (camera.bottom_reserve - camera.top_reserve) / 2.0) / zoom, zoom,
 			FLY_TIME * 1.5)
 
 

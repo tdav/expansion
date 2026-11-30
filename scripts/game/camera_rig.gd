@@ -11,15 +11,16 @@ const ZOOM_STEP := 1.1
 const PAN_SPEED := 900.0  # px экрана в секунду
 const SMOOTH := 0.05  # с: постоянная времени зума и панорамы (95 % пути за 0,15 с)
 const AREA_SMOOTH := 0.2  # с: то же для расширения пределов
-const HUD_TOP := 60.0
-const HUD_BOTTOM := 130.0
+const HUD_TOP := 24.0  # в бою сверху и снизу панелей нет: только поле до края экрана
+const HUD_BOTTOM := 24.0
 
 var map_size: Vector2 = Vector2(1920.0, 1080.0)
 var background: Background
 var user_moved: bool = false  # после ручного зума/панорамы ресайз окна не перевписывает
-## px экрана справа, занятые панелью HUD (табличка игроков в бою): вписанная карта под них не заходит.
-## 0 — панели нет (экран галактики).
+## px экрана справа, занятые панелью HUD (боевая панель, таблица «Завоевания»): вписанная карта под них не заходит.
 var right_reserve: float = 0.0
+var top_reserve: float = HUD_TOP
+var bottom_reserve: float = HUD_BOTTOM
 var area: Rect2 = Rect2()  # увиденное в тумане; пустой — тумана нет, пределы по карте
 var bounds: Rect2 = Rect2()  # то же с плавным ростом
 var target_zoom: float = 1.0
@@ -43,7 +44,7 @@ func world_to_screen(world: Vector2) -> Vector2:
 
 ## Масштаб, при котором прямоугольник целиком помещается между панелями HUD.
 func fit_zoom(rect: Rect2) -> float:
-	var free := view_size() - Vector2(right_reserve, HUD_TOP + HUD_BOTTOM)
+	var free := view_size() - Vector2(right_reserve, top_reserve + bottom_reserve)
 	return minf(minf(free.x / rect.size.x, free.y / rect.size.y), ZOOM_MAX)
 
 
@@ -60,7 +61,7 @@ func fly_to_fit() -> void:
 	target_zoom = fit_zoom(rect)
 	# по горизонтали карта остаётся по центру и сдвигается влево, только если задевает правую панель
 	var overlap := maxf(rect.size.x * target_zoom / 2.0 + right_reserve - view_size().x / 2.0, 0.0)
-	target_position = rect.get_center() + Vector2(overlap, (HUD_BOTTOM - HUD_TOP) / 2.0) / target_zoom
+	target_position = rect.get_center() + Vector2(overlap, (bottom_reserve - top_reserve) / 2.0) / target_zoom
 	anchored = false
 	user_moved = false
 

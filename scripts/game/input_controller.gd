@@ -36,7 +36,7 @@ func handle(event: InputEvent) -> bool:
 			camera.pan(-motion.relative / camera.zoom.x)
 		if press_action != &"" and mouse_pos.distance_to(press_pos) > DRAG_THRESHOLD:
 			dragging = true
-		hovered = star_at(camera.screen_to_world(mouse_pos))
+		hovered = _star_under(mouse_pos)
 		return false
 	if event.is_action_pressed(&"toggle_fullscreen"):
 		SettingsService.fullscreen = not SettingsService.fullscreen
@@ -104,7 +104,7 @@ func handle(event: InputEvent) -> bool:
 		if not event.is_action(action):
 			continue
 		mouse_pos = mouse.position
-		var under := star_at(camera.screen_to_world(mouse_pos))
+		var under := _star_under(mouse_pos)
 		hovered = under
 		if mouse.pressed:
 			game.upgrade_menu.close()
@@ -176,13 +176,18 @@ func star_at(world_pos: Vector2) -> int:
 	return -1
 
 
+## То же для точки экрана; под боевой панелью звёзд нет.
+func _star_under(screen: Vector2) -> int:
+	return -1 if game.hud.covers(screen) else star_at(game.camera.screen_to_world(screen))
+
+
 ## Раз в кадр: потерянные звёзды, наведение и подсветка пути.
 func refresh() -> void:
 	if selection.any(func(id: int) -> bool: return not _is_own(id)):
 		var kept: Array[int] = []
 		kept.assign(selection.filter(_is_own))
 		select(kept)
-	hovered = star_at(game.camera.screen_to_world(mouse_pos))
+	hovered = _star_under(mouse_pos)
 	for id: int in game.star_views:
 		var view: StarView = game.star_views[id]
 		if view.hovered != (id == hovered):
