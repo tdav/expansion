@@ -7,6 +7,9 @@ const SNAPSHOT_PERIOD_MS := 100
 ## Человек столько не нажмёт, запас нужен на пачку команд после задержки в сети.
 const COMMANDS_PER_WINDOW := 10
 const COMMAND_WINDOW_MS := 100
+## «wp» и «wpc» считаются отдельно: групповой автопуть — по команде на звезду в одном кадре. Одна такая
+## команда — один поиск пути, а одна «send» — до поиска на каждую звезду, так что предел нагрузки прежний.
+const WAYPOINTS_PER_STAR := 2
 ## с игрового времени: на столько вперёд клиент проверяет команду — хост применит её позже снимка
 ## ponytail: фиксированный запас; при долгой сети или быстром темпе хоста нужен ответ хоста об отказе
 const PROBE_AHEAD := 0.25
@@ -19,7 +22,7 @@ var members: Dictionary = {}  # хост: id соединения -> id игро
 var accepted: int = 0  # команды клиентов, прошедшие проверку
 var rejected: int = 0
 var last_send_ms: int = 0
-var windows: Dictionary = {}  # хост: id соединения -> Vector2i(начало окна в мс, команд в окне)
+var windows: Dictionary = {}  # хост: id соединения (вейпоинты — с «:wp») -> Vector2i(начало окна в мс, команд в окне)
 var host_ready: bool = false  # клиент: пришёл хотя бы один снимок — хост принимает команды
 
 var from_progress: Dictionary = {}  # клиент: id флота -> progress на момент прихода снимка
@@ -105,12 +108,16 @@ func on_client_payload(sender_id: String, data: Dictionary) -> bool:
 		var player: Variant = (cmd as Dictionary).get("p")
 		if LevelIO.is_int(player) and int(player) == slot:
 			var now := Time.get_ticks_msec()
-			var window: Vector2i = windows.get(sender_id, Vector2i(now, 0))
+			var waypoint: bool = (cmd as Dictionary).get("t") in ["wp", "wpc"]
+			var key := sender_id + (":wp" if waypoint else "")
+			var limit := maxi(COMMANDS_PER_WINDOW, WAYPOINTS_PER_STAR * game.sim.stars.size()) if waypoint \
+					else COMMANDS_PER_WINDOW
+			var window: Vector2i = windows.get(key, Vector2i(now, 0))
 			if now - window.x >= COMMAND_WINDOW_MS:
 				window = Vector2i(now, 0)
-			windows[sender_id] = window + Vector2i(0, 1)
+			windows[key] = window + Vector2i(0, 1)
 			# через command_sink: так команда клиента попадает в запись партии
-			ok = window.y < COMMANDS_PER_WINDOW and game.command_sink.call(cmd as Dictionary) != false
+			ok = window.y < limit and game.command_sink.call(cmd as Dictionary) != false
 	if ok:
 		accepted += 1
 	else:
@@ -159,6 +166,18 @@ func send_snapshot(winner: Variant = null) -> void:
 func send_command(cmd: Dictionary) -> bool:
 	if not host_ready or host_paused:
 		return false
+	if cmd.get("t") in ["wp", "wpc"]:
+		# от времени не зависят и меняют только цель и счётчик ходов: проверяем на месте и возвращаем
+		# как было — копия партии на каждую звезду группы подвесила бы кадр
+		var moves: Dictionary = game.sim.moves.duplicate()
+		var source := game.sim.star_by_id(int(cmd["src"]))
+		var target := source.waypoint_target if source != null else -1
+		if not game.sim.apply_command(cmd):
+			return false
+		source.waypoint_target = target
+		game.sim.moves = moves
+		NetSession.send_to_host({"k": "cmd", "c": cmd})
+		return true
 	var probe := Sim.new()
 	probe.graph = game.sim.graph
 	for star: StarState in game.sim.stars:

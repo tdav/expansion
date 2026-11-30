@@ -265,15 +265,99 @@ func test_client_command_denied_until_host_ready_and_on_pause() -> void:
 
 func test_host_limits_command_rate() -> void:
 	var host := _game("host", {"members": {"guest": 2, "other": 1}})
-	var waypoint := {"k": "cmd", "c": {"t": "wp", "p": 2, "src": 1, "dst": 5}}
+	host.game.sim.star_by_id(1).ships = 1000.0
+	var send := _command(2, 1, 5)
+	send["c"]["pct"] = 0.01
 	for i: int in 50:
-		host.on_client_payload("guest", waypoint)
+		host.on_client_payload("guest", send)
 	assert_between(host.accepted, 1, 10)
 	assert_eq(host.accepted + host.rejected, 50)
 	# лимит свой у каждого отправителя
 	assert_true(host.on_client_payload("other", {"k": "cmd", "c": {"t": "wp", "p": 1, "src": 0, "dst": 2}}))
 	OS.delay_msec(150)  # окно меряется настоящим временем, а не физическими кадрами
-	assert_true(host.on_client_payload("guest", waypoint), "в следующем окне команды снова принимаются")
+	assert_true(host.on_client_payload("guest", send), "в следующем окне команды снова принимаются")
+
+
+## Групповой автопуть — по команде на звезду в одном кадре: у них своё окно, но тоже с пределом.
+func test_host_limits_waypoint_rate_per_star() -> void:
+	var host := _game("host", {"members": {"guest": 2}})
+	for i: int in 100:
+		host.on_client_payload("guest", {"k": "cmd", "c": {"t": "wp", "p": 2, "src": 1, "dst": 5}})
+	assert_between(host.accepted, 1, NetGameController.WAYPOINTS_PER_STAR * host.game.sim.stars.size())
+	assert_eq(host.accepted + host.rejected, 100)
+	assert_true(host.on_client_payload("guest", _command(2, 1, 5)), "отправка вейпоинтами не вытеснена")
+
+
+## Клиент выделяет больше 60 звёзд и щёлкает правой по цели: все команды ушли, хост применил все,
+## до снимка состояние клиента не меняется, отказа нет.
+func test_client_group_waypoint_reaches_host() -> void:
+	var params := MapGen.Params.new()
+	params.seed = 3
+	params.star_count = 100
+	params.map_size = MapGen.SIZES[MapGen.size_for(100)]
+	var level := MapGen.generate(params)
+	var home: StarState = level.stars.filter(func(s: StarState) -> bool: return s.owner == 2)[0]
+	for star: StarState in level.stars:
+		if star.owner == 0:
+			star.owner = 2
+	var pair: Array[NetGameController] = []
+	for role: String in ["host", "client"]:
+		var game: Game = GAME.instantiate()
+		add_child_autofree(game)
+		game.setup(level, SceneRouter.Mode.NETWORK, {"net_role": role, "members": {"guest": 2},
+				"local_player_id": 1 if role == "host" else 2, "fog": Visibility.Mode.OFF})
+		game.set_process(false)
+		var controller := NetGameController.new()
+		game.add_controller(controller)
+		controller.setup(game)
+		pair.append(controller)
+	var host := pair[0]
+	var client := pair[1]
+	client.apply_host_snapshot(_snap(host.game.sim))
+	var input := client.game.input_controller
+	var group: Array[int] = []
+	for star: StarState in client.game.sim.stars:
+		if star.owner == 2 and star.id != home.id and group.size() < 70:
+			group.append(star.id)
+	assert_gt(group.size(), 60)
+	input.select(group)
+	watch_signals(Events)
+	var before := client.game.sim.to_snapshot()
+	var click := func() -> void:
+		for pressed: bool in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_RIGHT
+			event.position = client.game.camera.world_to_screen(home.pos)
+			event.pressed = pressed
+			input.handle(event)
+	var start := Time.get_ticks_usec()
+	var sent := _broadcasts(click)
+	gut.p("клиент: %d команд за %.1f мс" % [sent.size(), (Time.get_ticks_usec() - start) / 1000.0])
+	assert_eq(sent.size(), group.size())
+	assert_eq(client.game.sim.to_snapshot(), before, "до снимка хоста клиент ничего не меняет")
+	assert_signal_not_emitted(Events, "deny")
+	start = Time.get_ticks_usec()
+	for data: Dictionary in sent:
+		host.on_client_payload("guest", data)
+	gut.p("хост: %.1f мс" % [(Time.get_ticks_usec() - start) / 1000.0])
+	assert_eq(host.rejected, 0)
+	var aims := func(target: int) -> bool:
+		return group.all(func(id: int) -> bool: return host.game.sim.star_by_id(id).waypoint_target == target)
+	assert_true(aims.call(home.id), "хост применил все")
+	client.apply_host_snapshot(_snap(host.game.sim))
+	assert_signal_not_emitted(Events, "deny")
+	# снятие сразу следом, в том же окне: лимита хватает
+	sent = _broadcasts(click)
+	assert_eq(sent.size(), group.size())
+	for data: Dictionary in sent:
+		assert_eq(data["c"]["t"], "wpc")
+		host.on_client_payload("guest", data)
+	assert_eq(host.rejected, 0)
+	assert_true(aims.call(-1), "хост снял все")
+	# хост на паузе: отказ один на группу
+	client.apply_host_snapshot(_snap(host.game.sim, true))
+	assert_eq(_broadcasts(click).size(), 0)
+	assert_signal_emit_count(Events, "deny", 1)
 
 
 func test_client_ignores_broken_snapshot() -> void:
@@ -450,6 +534,7 @@ func test_net_match_completes_with_winner() -> void:
 	assert_has([1.0, 2.0], host["winner"])
 	assert_eq(client["winner"], host["winner"], "клиент и хост согласны о победителе")
 	assert_lt(float(host["elapsed"]), 900.0)
+	assert_gt(float(host["waypoints"]), 1.0, "групповой автопуть клиента применён хостом")
 	assert_gt(float(host["accepted"]), 0.0, "команды клиента дошли и применились")
 	assert_gt(float(host["rejected"]), 0.0, "чужая команда клиента отклонена")
 	assert_gt(float(host["ai_moves"]), 0.0, "ИИ хоста играл")
