@@ -5,6 +5,9 @@ extends GutTest
 
 const WAIT_S: float = 8.0
 const START_TIMEOUT_MS: int = 180000
+## Обёртка крупного payload в кадре Broadcast: длина 3, массив 1, тип 1, заголовки 1, nil 1, имя 10, массив 1,
+## bin32 5, потоки 1.
+const FRAME_OVERHEAD: int = 24
 
 var server_pids: Array[int] = []
 var main_port: int = 0
@@ -136,16 +139,24 @@ func test_two_clients_host_relay() -> void:
 	await wait_until(func() -> bool: return host.has("RoomUpdated"), WAIT_S)
 	assert_eq((host.find("RoomUpdated")[0]["members"] as Array).size(), 2)
 
-	var command: String = JSON.stringify({"t": "send", "p": 2, "src": [1], "dst": 3, "pct": 1.0})
+	# сервер содержимое не разбирает: любые байты доходят как есть
+	var command: PackedByteArray = []
+	for i: int in 256:
+		command.append(i)
 	guest.client.send("SendToHost", [command])
 	await wait_until(func() -> bool: return host.has("FromClient"), WAIT_S)
 	assert_eq(host.find("FromClient"), [guest_id, command])
 
-	# снимок с кириллицей и крупнее стандартных буферов WebSocketPeer (64 КБ)
-	var snapshot: String = "звезда\n".repeat(15000)
+	# крупнее стандартных буферов WebSocketPeer (64 КБ) и ровно в предел сервера
+	var snapshot := PackedByteArray()
+	snapshot.resize(SignalRClient.MAX_SEND_FRAME - FRAME_OVERHEAD)
+	for i: int in snapshot.size():
+		snapshot[i] = (i * 31 + i / 256) & 0xff
+	assert_eq(SignalRClient.send_frame("Broadcast", [snapshot]).size(), SignalRClient.MAX_SEND_FRAME)
 	host.client.send("Broadcast", [snapshot])
 	await wait_until(func() -> bool: return guest.has("FromHost"), WAIT_S)
 	assert_true(guest.find("FromHost") == [snapshot], "снимок дошёл без искажений")
+	assert_eq(host.reasons, [] as Array[String], "кадр в предел сервера соединение не рвёт")
 
 	host.client.close()
 	await wait_until(func() -> bool: return guest.has("HostLeft"), WAIT_S)
@@ -164,6 +175,44 @@ func test_ping_keeps_connection_30s() -> void:
 	var joined: Dictionary = await _call(probe, "JoinLobby", ["Терпеливый", NetSession.PROTOCOL_VERSION])
 	assert_eq(joined["error"], "")
 	probe.client.close()
+
+
+func test_names_errors_and_reconnect() -> void:
+	if not _server_ready(main_port):
+		return
+	var host: Probe = await _connected_probe(main_port)
+	await _call(host, "JoinLobby", ["Ёжик №1 🚀", NetSession.PROTOCOL_VERSION])
+	var created: Dictionary = await _call(host, "CreateRoom", ["Бой «За звёзды» — 日本"])
+	var room: Dictionary = created["result"]
+	assert_eq(room.keys(), ["id", "name", "hostId", "members"])
+	assert_eq(room["name"], "Бой «За звёзды» — 日本")
+	assert_eq(room["members"], [{"id": room["hostId"], "name": "Ёжик №1 🚀"}])
+	# отказ хаба — только текст для игрока
+	var refused: Dictionary = await _call(host, "CreateRoom", ["Вторая"])
+	assert_eq(refused, {"result": null, "error": "Вы уже в комнате."})
+	var left: Dictionary = await _call(host, "LeaveRoom", [])
+	assert_eq(left, {"result": null, "error": ""})
+	# тот же клиент подключается заново
+	host.client.close()
+	assert_eq(host.client.connect_to("ws://127.0.0.1:%d/game" % main_port), OK)
+	await wait_until(func() -> bool: return host.is_connected, WAIT_S)
+	var again: Dictionary = await _call(host, "JoinLobby", ["Снова", NetSession.PROTOCOL_VERSION])
+	assert_eq(again["error"], "")
+	host.client.close()
+
+
+func test_oversized_frame_closes_with_reason() -> void:
+	if not _server_ready(main_port):
+		return
+	var probe: Probe = await _connected_probe(main_port)
+	await _call(probe, "JoinLobby", ["Жадный", NetSession.PROTOCOL_VERSION])
+	await _call(probe, "CreateRoom", ["Комната"])
+	var payload := PackedByteArray()
+	payload.resize(SignalRClient.MAX_SEND_FRAME - FRAME_OVERHEAD + 1)
+	probe.client.send("Broadcast", [payload])
+	await wait_until(func() -> bool: return not probe.reasons.is_empty(), WAIT_S)
+	assert_eq(probe.reasons.size(), 1)
+	gut.p("кадр на байт больше предела: %s" % str(probe.reasons))
 
 
 func test_server_death_is_reported() -> void:
@@ -234,13 +283,14 @@ func test_discovery_ignores_garbage() -> void:
 	sender.set_dest_address("127.0.0.1", 47811)
 	for text: String in [
 		"не json", "[1,2]", "{}",
-		'{"name":5,"port":5080,"version":2}',
-		'{"name":"x","port":"5080","version":2}',
-		'{"name":"x","port":70000,"version":2}',
+		'{"name":5,"port":5080,"version":3}',
+		'{"name":"x","port":"5080","version":3}',
+		'{"name":"x","port":70000,"version":3}',
 		'{"name":"без версии","port":5080}',
-		'{"name":"новая версия","port":5080,"version":3}',
-		'{"name":"строка","port":5080,"version":"2"}',
-		'{"name":"годный","port":5080,"version":2}',
+		'{"name":"старая версия","port":5080,"version":2}',
+		'{"name":"новая версия","port":5080,"version":4}',
+		'{"name":"строка","port":5080,"version":"3"}',
+		'{"name":"годный","port":5080,"version":3}',
 	]:
 		sender.put_packet(text.to_utf8_buffer())
 	await wait_until(func() -> bool: return not found.is_empty(), 3.0)

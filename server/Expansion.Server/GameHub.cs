@@ -6,7 +6,7 @@ namespace Expansion.Server;
 /// <summary>Тонкий хаб: лобби, комнаты и ретрансляция. Содержимое payload сервер не разбирает.</summary>
 public sealed class GameHub(Lobby lobby) : Hub
 {
-    public const int ProtocolVersion = 2; // 2: до 6 игроков в партии
+    public const int ProtocolVersion = 3; // 2: до 6 игроков в партии; 3: двоичный протокол, payload — байты
     public const int MaxMembers = 6; // у игры своя Balance.MAX_PLAYERS
     public const int MaxNameLength = 24;
 
@@ -149,7 +149,7 @@ public sealed class GameHub(Lobby lobby) : Hub
         }
     }
 
-    public Task SendToHost(string payload)
+    public Task SendToHost(byte[] payload)
     {
         if (!lobby.Membership.TryGetValue(this.Context.ConnectionId, out Room? room))
         {
@@ -159,7 +159,7 @@ public sealed class GameHub(Lobby lobby) : Hub
         return this.Clients.Client(room.HostId).SendAsync("FromClient", this.Context.ConnectionId, payload);
     }
 
-    public Task Broadcast(string payload)
+    public Task Broadcast(byte[] payload)
     {
         if (!lobby.Membership.TryGetValue(this.Context.ConnectionId, out Room? room)
             || room.HostId != this.Context.ConnectionId)

@@ -21,5 +21,5 @@ func test_net_fog_match() -> void:
 	# сервер — ретранслятор: скрытое туманом приходит клиенту, а снимок укладывается в лимит
 	assert_eq(int(client.get("payload_stars", 0)), 150)
 	assert_gt(float(client.get("payload_hidden_owned", 0)), 0.0)
-	assert_lt(float(host.get("max_snapshot_bytes", INF)), float(NetSession.MAX_HOST_PAYLOAD))
+	assert_lt(float(host.get("max_snapshot_bytes", INF)), float(SignalRClient.MAX_SEND_FRAME))
 	_assert_same_state(results, 20)

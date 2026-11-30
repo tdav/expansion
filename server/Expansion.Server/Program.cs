@@ -30,8 +30,10 @@ if (!underIis)
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }
 
-// снимки боя крупнее стандартных 32 КБ
-builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 256 * 1024);
+// Снимки боя крупнее стандартных 32 КБ; предел — на весь кадр вместе с длиной, в игре он же SignalRClient.MAX_SEND_FRAME.
+// Игра говорит по MessagePack (разбор чужих данных в нём по умолчанию — MessagePackSecurity.UntrustedData).
+// JSON остаётся ради старых версий игры: им нужен понятный отказ из JoinLobby.
+builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 256 * 1024).AddMessagePackProtocol();
 builder.Services.AddSingleton<Lobby>();
 builder.Services.AddSingleton(new ServerOptions(port));
 if (!underIis && !args.Contains("--no-beacon"))

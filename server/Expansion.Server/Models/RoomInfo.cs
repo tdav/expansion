@@ -1,4 +1,11 @@
+using MessagePack;
+
 namespace Expansion.Server.Models;
 
 /// <summary>Комната, какой её видят клиенты.</summary>
-public sealed record RoomInfo(string Id, string Name, string HostId, MemberInfo[] Members);
+[MessagePackObject]
+public sealed record RoomInfo(
+    [property: Key("id")] string Id,
+    [property: Key("name")] string Name,
+    [property: Key("hostId")] string HostId,
+    [property: Key("members")] MemberInfo[] Members);

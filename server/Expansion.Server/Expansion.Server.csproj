@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.15" />
+  </ItemGroup>
+
   <!-- Веб-сборка игры (tools/build_web.ps1) едет в публикацию: build/wwwroot -> wwwroot. Это не Content:
        обычная сборка и тесты файлы игры не трогают. Публикация прямо в build/ (профиль win-x64) пропускается -
        там папка уже на месте. CopyToPublishDirectory=Always: берётся и более старая по дате сборка. -->
