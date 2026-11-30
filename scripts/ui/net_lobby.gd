@@ -6,6 +6,10 @@ const SLOT_TITLES: Array[String] = ["Человек", "ИИ: лёгкий", "И�
 const DIFFICULTY_TITLES: Array[String] = ["лёгкий", "средний", "сложный"]
 const SERVER_TTL_MS := 3500
 const MAX_SEED := 999999
+## Панель комнаты компактнее остальных меню: одна настройка в строке, а высоты при масштабе 150 % мало.
+const ROOM_PANEL_WIDTH := 500.0
+const ROOM_FONT_SIZE := 18
+const ROOM_FIELD_MARGIN := 3.0
 
 var discovery := LanDiscovery.new()
 var servers: Dictionary = {}  # "адрес:порт" -> {"name", "seen"}
@@ -38,8 +42,6 @@ var special_option := OptionButton.new()
 var fog_option := OptionButton.new()
 var speed_option: OptionButton = speed_choice()  # только у хоста: клиенты идут в его темпе
 var team_option := OptionButton.new()
-var team_label := Label.new()
-var speed_label := Label.new()
 var file_button: Button
 var file_dialog := FileDialog.new()
 var slot_list := VBoxContainer.new()
@@ -132,10 +134,7 @@ func update_map() -> void:
 	if not NetSession.is_host():
 		return
 	var from_file := source_option.selected == 1
-	for child: Node in map_grid.get_children():
-		if child != source_option and child.get_index() > 1:
-			(child as Control).visible = not from_file
-	file_button.visible = from_file
+	_show_fields()
 	if from_file:
 		level = level_file
 	else:
@@ -258,20 +257,29 @@ func _build_room() -> void:
 	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_view.add_child(preview)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 640.0
+	panel.custom_minimum_size.x = ROOM_PANEL_WIDTH
+	var compact := UiTheme.build()
+	compact.default_font_size = ROOM_FONT_SIZE
+	for type: String in ["Button", "LineEdit"]:
+		for style_name: String in compact.get_stylebox_list(type):
+			var style := compact.get_stylebox(style_name, type)
+			style.content_margin_top = ROOM_FIELD_MARGIN
+			style.content_margin_bottom = ROOM_FIELD_MARGIN
+	panel.theme = compact
 	room_view.add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	panel.add_child(scroll)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", 6)
 	scroll.add_child(column)
 	column.add_child(room_title)
 
-	map_grid.columns = 4  # по две настройки в строке: иначе шесть слотов не помещаются по высоте
-	map_grid.add_theme_constant_override("h_separation", 12)
-	map_grid.add_theme_constant_override("v_separation", 10)
+	map_grid.columns = 2  # «подпись | поле»; не хватает высоты — прокручивается вся панель
+	map_grid.add_theme_constant_override("h_separation", 16)
+	map_grid.add_theme_constant_override("v_separation", 4)
 	column.add_child(map_grid)
 	source_option.add_item("Генератор")
 	# в браузере диалог видит только виртуальную файловую систему страницы — файлов уровней там нет
@@ -286,8 +294,7 @@ func _build_room() -> void:
 	stars_box.value_changed.connect(func(value: float) -> void:
 		size_option.select(maxi(Balance.DEFAULT_MAP_SIZE[int(players_box.value)], MapGen.size_for(int(value)))))
 	# [поле, подпись, минимум, максимум, значение]
-	for spec: Array in [[stars_box, "Звёзд", 8, Balance.MAX_STARS, 20], [players_box, "Игроков", 2, Balance.MAX_PLAYERS, 2],
-			[seed_box, "Seed", 0, MAX_SEED, randi() % (MAX_SEED + 1)]]:
+	for spec: Array in [[players_box, "Игроков", 2, Balance.MAX_PLAYERS, 2], [stars_box, "Звёзд", 8, Balance.MAX_STARS, 20]]:
 		var box: SpinBox = spec[0]
 		box.min_value = spec[2]
 		box.max_value = spec[3]
@@ -303,25 +310,24 @@ func _build_room() -> void:
 		special_option.add_item(item)
 	special_option.item_selected.connect(update_map.unbind(1))
 	field(map_grid, "Особые звёзды", special_option)
-	# вне map_grid: туман выбирают и для уровня из файла
-	var fog_grid := _grid(column)
-	fog_grid.columns = 4
+	seed_box.max_value = MAX_SEED
+	seed_box.value = randi() % (MAX_SEED + 1)
+	seed_box.value_changed.connect(update_map.unbind(1))
+	# подсказку показывает тот элемент, над которым курсор, — это вложенное поле ввода
+	seed_box.tooltip_text = "Одинаковый номер и настройки дают одинаковую карту"
+	seed_box.get_line_edit().tooltip_text = seed_box.tooltip_text
+	field(map_grid, "Номер карты", seed_box)
 	for item: String in Visibility.TITLES:
 		fog_option.add_item(item)
-	field(fog_grid, "Туман", fog_option)
-	team_label.text = "Команды"
-	fog_grid.add_child(team_label)
+	field(map_grid, "Туман", fog_option)
 	for item: String in PlayerState.TEAM_MODE_TITLES:
 		team_option.add_item(item)
-	team_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	team_option.item_selected.connect(update_map.unbind(1))
-	fog_grid.add_child(team_option)
-	speed_label.text = "Скорость"
-	fog_grid.add_child(speed_label)
-	speed_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fog_grid.add_child(speed_option)
+	field(map_grid, "Команды", team_option)
+	field(map_grid, "Скорость", speed_option)
 
 	file_button = button(column, "Выбрать файл…", func() -> void: file_dialog.popup_centered(Vector2i(900, 600)))
+	file_button.custom_minimum_size.y = 0.0
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.filters = PackedStringArray(["*.json ; Уровень"])
@@ -379,12 +385,7 @@ func _on_room_changed() -> void:
 		return
 	var host := NetSession.is_host()
 	room_title.text = "Комната «%s»" % NetSession.room["name"]
-	map_grid.visible = host
-	team_label.visible = host
-	team_option.visible = host
-	speed_label.visible = host
-	speed_option.visible = host
-	file_button.visible = false
+	_show_fields()
 	if host:
 		if level == null:
 			update_map()
@@ -395,6 +396,18 @@ func _on_room_changed() -> void:
 		_set_status("Ждём хоста…")
 	else:
 		_on_lobby_received(NetSession.last_lobby)
+
+
+## Гость видит из настроек только туман; параметры генератора скрыты и у карты из файла.
+func _show_fields() -> void:
+	var host := NetSession.is_host()
+	var from_file := source_option.selected == 1
+	var generator: Array[Control] = [players_box, stars_box, size_option, special_option, seed_box]
+	for control: Control in generator + [source_option, team_option, speed_option]:
+		control.visible = host and not (from_file and generator.has(control))
+		# подпись строки стоит в сетке прямо перед своим полем
+		(map_grid.get_child(control.get_index() - 1) as Control).visible = control.visible
+	file_button.visible = host and from_file
 
 
 ## Клиент: показывает карту и слоты, присланные хостом.

@@ -56,13 +56,16 @@ func build() -> void:
 		size_option.select(maxi(Balance.DEFAULT_MAP_SIZE[int(players_box.value)], MapGen.size_for(int(value)))))
 	# [поле, подпись, минимум, максимум, значение]
 	for spec: Array in [[stars_box, "Звёзд", 8, Balance.MAX_STARS, 20], [players_box, "Игроков", 2, Balance.MAX_PLAYERS, 2],
-			[seed_box, "Seed", 0, MAX_SEED, randi() % (MAX_SEED + 1)]]:
+			[seed_box, "Номер карты", 0, MAX_SEED, randi() % (MAX_SEED + 1)]]:
 		var box: SpinBox = spec[0]
 		box.min_value = spec[2]
 		box.max_value = spec[3]
 		box.value = spec[4]
 		box.value_changed.connect(generate.unbind(1))
 		field(grid, spec[1], box)
+	# подсказку показывает тот элемент, над которым курсор, — это вложенное поле ввода
+	seed_box.tooltip_text = "Одинаковый номер и настройки дают одинаковую карту"
+	seed_box.get_line_edit().tooltip_text = seed_box.tooltip_text
 	# [список, подпись, пункты, выбранный]
 	for spec: Array in [[difficulty_option, "Сложность ИИ", DIFFICULTY_TITLES, PlayerState.Difficulty.NORMAL],
 			[size_option, "Размер карты", MapGen.SIZE_TITLES, 1],
@@ -95,7 +98,7 @@ func build() -> void:
 		switch.add_theme_color_override("font_color", Color(PlayerState.DEFAULT_COLORS[id - 1]))
 		switch.tooltip_text = "Сменить команду игрока %d" % id
 
-	button(column, "NEW — новая карта", func() -> void:
+	button(column, "Новая карта", func() -> void:
 		# value_changed сам перегенерирует карту
 		seed_box.value = (int(seed_box.value) + randi_range(1, MAX_SEED)) % (MAX_SEED + 1))
 	var hint := Label.new()

@@ -79,7 +79,7 @@ func play() -> void:
 	var generator := screen
 	caption("Генератор карт — MapGen.exe", 4.0)
 	await at(3, 0.2)
-	await tap("NEW")
+	await tap("Новая карта")
 	generator.call("on_new_pressed")
 	await at(3, 0.65)
 	mark(find_button("Сохранить"), 2.0)
