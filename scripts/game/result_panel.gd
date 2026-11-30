@@ -10,6 +10,8 @@ var title: Label = Label.new()
 var summary: Label = Label.new()
 var log_label: Label = Label.new()  # где лежит запись партии
 var star_row: Control = Control.new()
+var center: CenterContainer = CenterContainer.new()
+var panel: PanelContainer = PanelContainer.new()
 var next_button: Button
 var lit: Array[float] = [0.0, 0.0, 0.0]  # 0..1 на каждую звезду
 var tween: Tween
@@ -32,10 +34,9 @@ func _init(owner_game: Game) -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.theme = Hud.make_theme(game.palette.font)
 	add_child(shade)
-	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(center)
-	var panel := PanelContainer.new()
+	shade.resized.connect(_place)
 	center.add_child(panel)
 	var margin := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
@@ -107,6 +108,7 @@ func open(won: bool, stars: int, time_s: float, moves: int, delay: float, winner
 	# без целей (случайная битва, сеть) звёзды не из чего набирать — ряд не рисуем
 	star_row.visible = not game.level.challenges.is_empty()
 	lit = [0.0, 0.0, 0.0]
+	_place()
 	# без дерева (setup до add_child) анимировать нечем
 	if not is_inside_tree():
 		visible = true
@@ -119,6 +121,11 @@ func open(won: bool, stars: int, time_s: float, moves: int, delay: float, winner
 		tween.tween_method(func(value: float) -> void:
 			lit[i] = value
 			star_row.queue_redraw(), 0.0, 1.0, 0.25)
+
+
+## По центру экрана; на узком экране — в поле слева от боевой панели: итоговая таблица видна.
+func _place() -> void:
+	center.offset_right = -2.0 * game.hud.center_shift(panel.get_combined_minimum_size().x)
 
 
 func _unhandled_input(event: InputEvent) -> void:

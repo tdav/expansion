@@ -55,6 +55,8 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	camera.right_reserve = ConquestTable.WIDTH + ConquestTable.GAP  # вписанная галактика не уходит под таблицу
+	camera.top_reserve = 60.0  # плашка наверху и нижняя панель
+	camera.bottom_reserve = 130.0
 	camera.fit()
 	view.camera = camera
 	view.bind(galaxy)

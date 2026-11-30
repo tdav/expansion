@@ -63,3 +63,13 @@ func refresh() -> void:
 		buttons[i].text = "%s\n%s" % [title, price]
 		var button_size := buttons[i].size
 		buttons[i].position = center + Vector2(-reach - button_size.x if i == 0 else reach, -button_size.y / 2.0)
+	# «Производство» задело бы боевую панель: обе кнопки слева от звезды, одна над другой
+	var production := Rect2(buttons[1].position, buttons[1].size)
+	if game.hud.keep_clear(production) != production.position:
+		for i: int in buttons.size():
+			buttons[i].position = center + Vector2(-reach - buttons[i].size.x, 2.0 if i == 1 else -buttons[i].size.y - 2.0)
+	# звезда сама под панелью
+	var taken := Rect2(buttons[0].position, buttons[0].size).merge(Rect2(buttons[1].position, buttons[1].size))
+	var shift := game.hud.keep_clear(taken) - taken.position
+	for button: Button in buttons:
+		button.position += shift

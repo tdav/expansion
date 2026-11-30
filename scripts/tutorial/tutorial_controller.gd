@@ -7,12 +7,13 @@ signal step_changed(step: int)
 
 const RULES := "res://scenes/menus/HowToPlay.tscn"
 const WIDTH := 780.0
-const TOP := 112.0  # px: ниже верхней панели HUD и надписи «ПАУЗА»
+const TOP := 112.0  # px: ниже надписи «ПАУЗА»
+const MARGIN := 24.0  # px от края экрана на узком экране
 const PAUSE_STEP := 4
 const SPECIAL_STEP := 5
 const STEPS: Array[Array] = [
 	["Выделите звезду", "Щёлкните левой кнопкой по своей голубой звезде."],
-	["Отправьте корабли", "Теперь щёлкните по соседней серой звезде. Долю отправки меняют клавиши 1–4."],
+	["Отправьте корабли", "Теперь щёлкните по соседней серой звезде. Долю отправки меняют клавиши 1–4 или кнопка «Отправка» справа вверху."],
 	["Настройте снабжение", "Зажмите правую кнопку на своей звезде и протяните к другой: все её корабли будут улетать туда сами."],
 	["Улучшите звезду", "Двойной щелчок по своей звезде, затем «Щит» или «Производство» (Q или E). Нужно 20 кораблей. Не копятся — снимите снабжение: левый, затем правый щелчок по звезде."],
 	["Пауза", "Нажмите пробел, чтобы остановить бой и осмотреться, и ещё раз — чтобы продолжить."],
@@ -50,7 +51,6 @@ func _init(owner_game: Game, first_step: int = 0) -> void:
 	layer = 2
 	process_mode = Node.PROCESS_MODE_ALWAYS  # шаг с паузой должен идти и на паузе
 	panel.theme = UiTheme.build()
-	panel.custom_minimum_size.x = WIDTH
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, int(TOP))
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	add_child(panel)
@@ -63,10 +63,9 @@ func _init(owner_game: Game, first_step: int = 0) -> void:
 	heading.add_theme_font_size_override("font_size", 28)
 	box.add_child(heading)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size.x = WIDTH - 40.0
 	box.add_child(body)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(WIDTH - 40.0, 56.0)  # две строки: панель не прыгает
+	hint.custom_minimum_size.y = 56.0  # две строки: панель не прыгает
 	hint.add_theme_color_override("font_color", UiTheme.ACCENT)
 	box.add_child(hint)
 	var row := HBoxContainer.new()
@@ -82,7 +81,21 @@ func _init(owner_game: Game, first_step: int = 0) -> void:
 	for button: Button in [rules_button, restart_button, menu_button, next_button]:
 		row.add_child(button)
 	game.command_issued.connect(_on_command_issued)
+	game.hud.root.resized.connect(_place)
+	_place()
 	_show_step()
+
+
+## По центру наверху; на узком экране — уже и левее, чтобы не зайти на боевую панель.
+func _place() -> void:
+	var camera := game.camera
+	var width := minf(WIDTH, camera.view_size().x - camera.right_reserve - MARGIN)
+	panel.custom_minimum_size.x = width
+	body.custom_minimum_size.x = width - 40.0
+	hint.custom_minimum_size.x = width - 40.0
+	var shift := game.hud.center_shift(width)
+	panel.offset_left = -width / 2.0 - shift
+	panel.offset_right = width / 2.0 - shift
 
 
 func _process(_delta: float) -> void:
