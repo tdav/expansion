@@ -1,4 +1,7 @@
-﻿namespace Expansion.Server.Models;
+﻿using MessagePack;
+
+namespace Expansion.Server.Models;
 
 /// <summary>Участник комнаты.</summary>
-public sealed record MemberInfo(string Id, string Name);
+[MessagePackObject]
+public sealed record MemberInfo([property: Key("id")] string Id, [property: Key("name")] string Name);

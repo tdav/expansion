@@ -1,18 +1,25 @@
-﻿using System.Threading.Channels;
+﻿using System.Text.Json;
+using System.Threading.Channels;
 using Expansion.Server.Models;
 using Expansion.Server.Services;
+using MessagePack;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Expansion.Server.Tests;
 
 public sealed class GameHubTests : IAsyncLifetime
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+
+    private static readonly byte[] Command = [0, .. """{"t":"send"}"""u8];
+
+    private static readonly byte[] Mark = [1, 0, 255, 0x1E];
 
     private readonly WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
         .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -82,14 +89,14 @@ public sealed class GameHubTests : IAsyncLifetime
     {
         (Client host, Client first, Client second) = await this.RoomOfThreeAsync();
 
-        await first.Hub.InvokeAsync("SendToHost", """{"t":"send"}""");
+        await first.Hub.InvokeAsync("SendToHost", Command);
 
-        (string sender, string payload) = await host.FromClient.Reader.ReadAsync().AsTask().WaitAsync(Wait);
+        (string sender, byte[] payload) = await host.FromClient.Reader.ReadAsync().AsTask().WaitAsync(Wait);
         Assert.Equal(first.PlayerId, sender);
-        Assert.Equal("""{"t":"send"}""", payload);
+        Assert.Equal(Command, payload);
         // метка после проверяемого сообщения: у второго клиента очередь по порядку, чужой команды в ней нет
-        await host.Hub.InvokeAsync("Broadcast", "метка");
-        Assert.Equal("метка", await second.FromHost.Reader.ReadAsync().AsTask().WaitAsync(Wait));
+        await host.Hub.InvokeAsync("Broadcast", Mark);
+        Assert.Equal(Mark, await second.FromHost.Reader.ReadAsync().AsTask().WaitAsync(Wait));
         Assert.False(second.FromClient.Reader.TryRead(out _));
         Assert.False(first.FromClient.Reader.TryRead(out _));
     }
@@ -99,12 +106,108 @@ public sealed class GameHubTests : IAsyncLifetime
     {
         (Client host, Client first, Client second) = await this.RoomOfThreeAsync();
 
-        await Assert.ThrowsAsync<HubException>(() => first.Hub.InvokeAsync("Broadcast", "подделка"));
+        await Assert.ThrowsAsync<HubException>(() => first.Hub.InvokeAsync("Broadcast", Command));
 
         // снимок боя крупнее стандартного лимита SignalR (32 КБ) должен проходить
-        string snapshot = new('x', 100_000);
+        byte[] snapshot = new byte[100_000];
+        new Random(1).NextBytes(snapshot);
         await host.Hub.InvokeAsync("Broadcast", snapshot);
         Assert.Equal(snapshot, await second.FromHost.Reader.ReadAsync().AsTask().WaitAsync(Wait));
+    }
+
+    /// <summary>Игра до протокола 3 говорит по JSON: ей нужен понятный отказ, а не обрыв рукопожатия.</summary>
+    [Fact]
+    public async Task OldJsonClient_ToldToUpdate()
+    {
+        Client old = await this.ConnectAsync(null, json: true);
+
+        HubException error = await Assert.ThrowsAsync<HubException>(
+            () => old.Hub.InvokeAsync<LobbyInfo>("JoinLobby", "Старый", 2));
+
+        Assert.Contains("Обновите игру", error.Message);
+        Assert.Equal(HubConnectionState.Connected, old.Hub.State);
+        await Assert.ThrowsAsync<HubException>(() => old.Hub.InvokeAsync("SendToHost", """{"k":"cmd"}"""));
+    }
+
+    [Fact]
+    public async Task FieldNames_MessagePack_SameAsJson()
+    {
+        Client host = await this.ConnectAsync("Хост");
+        await host.Hub.InvokeAsync<RoomInfo>("CreateRoom", "Туманность «Ёж»");
+        Client json = await this.ConnectAsync(null, json: true);
+        Client binary = await this.ConnectAsync(null);
+
+        JsonElement expected = await json.Hub.InvokeAsync<JsonElement>("JoinLobby", "А", GameHub.ProtocolVersion);
+        var actual = await binary.Hub.InvokeAsync<Dictionary<string, object>>("JoinLobby", "Б", GameHub.ProtocolVersion);
+
+        Assert.Equal(expected.EnumerateObject().Select(p => p.Name), actual.Keys);
+        Assert.Equal(["playerId", "rooms"], actual.Keys);
+        JsonElement rooms = expected.GetProperty("rooms");
+        string packed = MessagePackSerializer.ConvertToJson(MessagePackSerializer.Serialize(actual["rooms"]));
+        Assert.True(JsonElement.DeepEquals(rooms, JsonDocument.Parse(packed).RootElement), $"{rooms}\n{packed}");
+        Assert.Contains("\"hostId\"", packed);
+        Assert.Contains("\"members\":[{\"id\"", packed);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(256)]
+    [InlineData(70_000)]
+    public async Task Payload_ArrivesByteForByte(int size)
+    {
+        (Client host, Client first, Client second) = await this.RoomOfThreeAsync();
+        byte[] payload = [.. Enumerable.Range(0, size).Select(i => (byte)((i * 31) + (i / 256)))];
+
+        await first.Hub.InvokeAsync("SendToHost", payload);
+        await host.Hub.InvokeAsync("Broadcast", payload);
+
+        (_, byte[] toHost) = await host.FromClient.Reader.ReadAsync().AsTask().WaitAsync(Wait);
+        Assert.Equal(payload, toHost);
+        Assert.Equal(payload, await second.FromHost.Reader.ReadAsync().AsTask().WaitAsync(Wait));
+    }
+
+    /// <summary>Предел — на весь кадр: байт сверху рвёт соединение отправителя. Клиент считает так же.</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task Broadcast_FrameLimit(int extra, bool passes)
+    {
+        (Client host, _, Client second) = await this.RoomOfThreeAsync();
+        // обёртка кадра Broadcast без ответа — 24 байта (см. FRAME_OVERHEAD в test_signalr_client.gd)
+        await host.Hub.SendAsync("Broadcast", new byte[(256 * 1024) - 24 + extra]);
+
+        if (passes)
+        {
+            byte[] received = await second.FromHost.Reader.ReadAsync().AsTask().WaitAsync(Wait);
+            Assert.Equal((256 * 1024) - 24, received.Length);
+        }
+        else
+        {
+            await second.HostLeft.Reader.ReadAsync().AsTask().WaitAsync(Wait);
+        }
+    }
+
+    [Fact]
+    public async Task Payload_WrongType_RejectedConnectionLives()
+    {
+        (Client host, Client first, _) = await this.RoomOfThreeAsync();
+
+        await Assert.ThrowsAsync<HubException>(() => first.Hub.InvokeAsync("SendToHost", 5));
+        await Assert.ThrowsAsync<HubException>(() => first.Hub.InvokeAsync("SendToHost", new[] { "a" }));
+
+        await first.Hub.InvokeAsync("SendToHost", Command);
+        (_, byte[] payload) = await host.FromClient.Reader.ReadAsync().AsTask().WaitAsync(Wait);
+        Assert.Equal(Command, payload);
+    }
+
+    [Fact]
+    public void MessagePack_TreatsClientsAsUntrusted()
+    {
+        MessagePackSerializerOptions options = this.factory.Services
+            .GetRequiredService<IOptions<MessagePackHubProtocolOptions>>().Value.SerializerOptions;
+
+        Assert.Same(MessagePackSecurity.UntrustedData, options.Security);
     }
 
     [Fact]
@@ -155,20 +258,25 @@ public sealed class GameHubTests : IAsyncLifetime
     }
 
     /// <summary>Подключает клиента; если задано имя — сразу входит в лобби.</summary>
-    private async Task<Client> ConnectAsync(string? name)
+    private async Task<Client> ConnectAsync(string? name, bool json = false)
     {
-        HubConnection hub = new HubConnectionBuilder()
+        IHubConnectionBuilder builder = new HubConnectionBuilder()
             .WithUrl(new Uri(this.factory.Server.BaseAddress, "game"), options =>
             {
                 options.Transports = HttpTransportType.LongPolling;
                 options.HttpMessageHandlerFactory = _ => this.factory.Server.CreateHandler();
-            })
-            .Build();
+            });
+        if (!json)
+        {
+            builder.AddMessagePackProtocol();
+        }
+
+        HubConnection hub = builder.Build();
         this.connections.Add(hub);
 
         var client = new Client(hub);
-        hub.On<string, string>("FromClient", (sender, payload) => client.FromClient.Writer.TryWrite((sender, payload)));
-        hub.On<string>("FromHost", payload => client.FromHost.Writer.TryWrite(payload));
+        hub.On<string, byte[]>("FromClient", (sender, payload) => client.FromClient.Writer.TryWrite((sender, payload)));
+        hub.On<byte[]>("FromHost", payload => client.FromHost.Writer.TryWrite(payload));
         hub.On<string>("MemberLeft", id => client.MemberLeft.Writer.TryWrite(id));
         hub.On("HostLeft", () => client.HostLeft.Writer.TryWrite(true));
         await hub.StartAsync();
@@ -198,9 +306,9 @@ public sealed class GameHubTests : IAsyncLifetime
 
         public string PlayerId { get; set; } = "";
 
-        public Channel<(string, string)> FromClient { get; } = Channel.CreateUnbounded<(string, string)>();
+        public Channel<(string, byte[])> FromClient { get; } = Channel.CreateUnbounded<(string, byte[])>();
 
-        public Channel<string> FromHost { get; } = Channel.CreateUnbounded<string>();
+        public Channel<byte[]> FromHost { get; } = Channel.CreateUnbounded<byte[]>();
 
         public Channel<string> MemberLeft { get; } = Channel.CreateUnbounded<string>();
 

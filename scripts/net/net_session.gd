@@ -2,7 +2,8 @@ extends Node
 ## Сетевой сеанс (автолоад NetSession): соединение с хабом, комната, обмен payload и запуск партии.
 ## Живёт между сценами: лобби и игра только читают состояние и слушают сигналы.
 ##
-## Протокол payload — JSON-объект с ключом "k":
+## Payload — байты: первый — формат (FORMAT_JSON или FORMAT_DEFLATE), дальше JSON-объект в UTF-8, у второго
+## сжатый DEFLATE (zlib). Сервер содержимое не разбирает. Объект — с ключом "k":
 ##   хост → комната (Broadcast):
 ##     {"k":"lobby","map":<JSON уровня>,"slots":["строка слота",…]}  — комната до старта
 ##     {"k":"lobby","busy":true}  — кто-то вошёл посреди партии
@@ -25,17 +26,20 @@ signal member_left(member_id: String)
 signal client_payload(sender_id: String, data: Dictionary)  # только у хоста
 signal snapshot_received(data: Dictionary)  # только у клиента: "snap" или "end"
 
-const PROTOCOL_VERSION := 2  # 2: до 6 игроков в партии
+const PROTOCOL_VERSION := 3  # 2: до 6 игроков в партии; 3: двоичный протокол, payload — байты
 const DEFAULT_PORT := 5080
 ## Схемы адреса -> [схема WebSocket, порт по умолчанию]. Без схемы — ws и DEFAULT_PORT.
 const SCHEMES: Dictionary[String, Array] = {
 	"ws": ["ws", 80], "http": ["ws", 80], "wss": ["wss", 443], "https": ["wss", 443],
 }
-## Команда клиента крошечная; всё крупнее — мусор или попытка подвесить хост.
+const FORMAT_JSON := 0
+const FORMAT_DEFLATE := 1
+## Мельче не сжимаем: команда в 62 Б сжимается до 61, а 256 Б — до 94 (замер: docs/perf.md).
+const COMPRESS_FROM := 256
+## Пределы JSON после распаковки, байт. Команда клиента крошечная; всё крупнее — мусор или попытка
+## подвесить хост. Сообщение хоста вдобавок не длиннее SignalRClient.MAX_SEND_FRAME на проводе.
 const MAX_CLIENT_PAYLOAD := 4096
-## Сервер рвёт соединение на сообщениях больше 256 КБ. Предел — для payload уже после экранирования
-## (строкой внутри arguments); запас — на обёртку вызова.
-const MAX_HOST_PAYLOAD := 250 * 1024
+const MAX_HOST_PAYLOAD := 1 << 20
 const HOST_LEFT_TEXT := "Хост покинул игру"
 
 var client: SignalRClient = SignalRClient.new()
@@ -162,17 +166,56 @@ func close() -> void:
 
 
 func send_to_host(data: Dictionary) -> void:
-	client.send("SendToHost", [JSON.stringify(data)])
+	client.send("SendToHost", [pack(data)])
 
 
 func broadcast(data: Dictionary) -> void:
-	var text := JSON.stringify(data)
-	# ponytail: огромный снимок пропускаем целиком; дельты или сжатие — если карты дорастут до тысяч флотов
-	var size := JSON.stringify(text).to_utf8_buffer().size()
-	if size > MAX_HOST_PAYLOAD:
-		push_warning("NetSession: сообщение %d байт не отправлено" % size)
+	var json := JSON.stringify(data).to_utf8_buffer()
+	var payload := pack_json(json)
+	# ponytail: огромный снимок пропускаем целиком; дельты — если карты дорастут до тысяч звёзд
+	var size := SignalRClient.send_frame("Broadcast", [payload]).size()
+	if json.size() > MAX_HOST_PAYLOAD or size > SignalRClient.MAX_SEND_FRAME:
+		push_warning("NetSession: сообщение %d байт (на проводе %d) не отправлено" % [json.size(), size])
 		return
-	client.send("Broadcast", [text])
+	client.send("Broadcast", [payload])
+
+
+static func pack(data: Dictionary) -> PackedByteArray:
+	return pack_json(JSON.stringify(data).to_utf8_buffer())
+
+
+static func pack_json(json: PackedByteArray) -> PackedByteArray:
+	var body := json
+	if json.size() >= COMPRESS_FROM:
+		body = json.compress(FileAccess.COMPRESSION_DEFLATE)
+	var compressed := body.size() < json.size()
+	var payload: PackedByteArray = [FORMAT_DEFLATE if compressed else FORMAT_JSON]
+	payload.append_array(body if compressed else json)
+	return payload
+
+
+## Payload чужой: мусор, неизвестный формат или JSON больше limit байт — пустой словарь.
+static func unpack(payload: Variant, limit: int) -> Dictionary:
+	if not payload is PackedByteArray:
+		return {}
+	var bytes: PackedByteArray = payload
+	# сжатое не бывает больше исходного: такое pack_json отправляет как есть
+	if bytes.size() < 2 or bytes.size() > limit + 1:
+		return {}
+	var body := bytes.slice(1)
+	match bytes[0]:
+		FORMAT_JSON:
+			pass
+		FORMAT_DEFLATE:
+			# не decompress_dynamic: в Godot 4.7.2 он зацикливается навсегда на байтах после конца потока.
+			# Здесь limit — размер буфера: «бомба» за него не выйдет, результат обрезан до настоящего
+			body = body.decompress(limit, FileAccess.COMPRESSION_DEFLATE)
+		_:
+			return {}
+	var json := JSON.new()
+	if json.parse(body.get_string_from_utf8()) != OK or not json.data is Dictionary:
+		return {}
+	return json.data
 
 
 ## Хост начинает партию: настраивает игроков уровня по слотам из assign_slots и рассылает старт.
@@ -245,15 +288,14 @@ func on_message(target: String, args: Array) -> void:
 			host_left.emit()
 			room_changed.emit()
 		"FromClient":
-			var text := str(args[1])
-			if is_host() and text.length() <= MAX_CLIENT_PAYLOAD:
-				var data := _parse(text)
+			if is_host():
+				var data := unpack(args[1], MAX_CLIENT_PAYLOAD)
 				if data.get("k") == "cmd":
 					client_payload.emit(str(args[0]), data)
 		"FromHost":
 			# Broadcast доходит и до самого хоста
 			if not is_host():
-				_on_host_payload(_parse(str(args[0])))
+				_on_host_payload(unpack(args[0], MAX_HOST_PAYLOAD))
 
 
 func _on_host_payload(data: Dictionary) -> void:
@@ -280,13 +322,6 @@ func _on_host_payload(data: Dictionary) -> void:
 			if in_match:
 				last_end = data
 				snapshot_received.emit(data)
-
-
-func _parse(text: String) -> Dictionary:
-	var json := JSON.new()
-	if json.parse(text) != OK or not json.data is Dictionary:
-		return {}
-	return json.data
 
 
 func _launch(level: LevelData, options: Dictionary) -> void:

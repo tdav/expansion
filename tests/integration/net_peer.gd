@@ -155,11 +155,11 @@ class Peer:
 	func _on_hub_message(target: String, args: Array) -> void:
 		if role != "host" or target != "FromHost":
 			return
-		var data: Variant = JSON.parse_string(str(args[0]))
-		if data is Dictionary and data.get("k") == "snap":
+		var data := NetSession.unpack(args[0], NetSession.MAX_HOST_PAYLOAD)
+		if data.get("k") == "snap":
 			_record(data["s"])
 			seen["max_snapshot_bytes"] = maxi(int(seen.get("max_snapshot_bytes", 0)),
-					JSON.stringify(args[0]).to_utf8_buffer().size())
+					SignalRClient.send_frame("Broadcast", args).size())
 
 	## Клиент: вызывается после того, как контроллер применил снимок.
 	func _on_snapshot(data: Dictionary) -> void:

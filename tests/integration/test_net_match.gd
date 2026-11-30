@@ -206,7 +206,8 @@ func _broadcasts(action: Callable) -> Array:
 	NetSession.client = spy
 	action.call()
 	NetSession.client = original
-	return spy.sent.map(func(sent: Array) -> Dictionary: return JSON.parse_string(sent[1][0]))
+	return spy.sent.map(func(sent: Array) -> Dictionary:
+		return NetSession.unpack(sent[1][0], NetSession.MAX_HOST_PAYLOAD))
 
 
 # итог партии не должен зависеть от того, влез ли снимок в лимит
@@ -223,14 +224,41 @@ func test_host_sends_end_separately_from_snapshot() -> void:
 func test_client_finishes_on_end_message() -> void:
 	var client := _game("client", {"local_player_id": 2})
 	NetSession.in_match = true
-	NetSession.on_message("FromHost", [JSON.stringify({"k": "end", "w": 2})])
+	NetSession.on_message("FromHost", [NetSession.pack({"k": "end", "w": 2})])
 	assert_eq(client.game.state, Game.State.VICTORY)
 
 
-# сервер считает размер сообщения после экранирования строки внутри arguments
-func test_broadcast_limit_counts_escaping() -> void:
-	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": "\"".repeat(90 * 1024)})).size(), 0)
-	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": "a".repeat(190 * 1024)})).size(), 1)
+# сервер меряет кадр на проводе, получатель — JSON после распаковки
+func test_broadcast_limits_wire_frame_and_unpacked_json() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var noise := PackedByteArray()
+	for i: int in 240 * 1024:
+		noise.append(rng.randi() % 256)
+	var text := Marshalls.raw_to_base64(noise)  # сжимается примерно обратно в noise
+	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": text})).size(), 1)
+	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": text + text.left(40 * 1024)})).size(), 0)
+	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": "\"".repeat(500 * 1024)})).size(), 1)
+	assert_eq(_broadcasts(NetSession.broadcast.bind({"k": "x", "s": "\"".repeat(530 * 1024)})).size(), 0)
+	assert_push_warning_count(2)
+
+
+# команда гостя доходит до хоста в обоих форматах; мусор и лишний объём — нет
+func test_client_payload_from_bytes() -> void:
+	NetSession.player_id = "h"
+	NetSession.room = {"id": "r", "name": "Комната", "hostId": "h", "members": [{"id": "h", "name": "Хост"}]}
+	watch_signals(NetSession)
+	var big := _command(2, 1, 5)
+	big["c"]["src"] = range(0, 200)
+	for command: Dictionary in [_command(2, 1, 5), big]:
+		NetSession.on_message("FromClient", ["g", NetSession.pack(command)])
+	assert_signal_emit_count(NetSession, "client_payload", 2)
+	big["c"]["src"] = "1 ".repeat(5000)
+	for bad: Variant in [null, "", JSON.stringify(_command(2, 1, 5)), PackedByteArray([0]), NetSession.pack({"k": "snap"}),
+			NetSession.pack(big)]:
+		NetSession.on_message("FromClient", ["g", bad])
+	assert_signal_emit_count(NetSession, "client_payload", 2)
+	assert_engine_error_count(1)
 
 
 ## Хост выбрал скорость в лобби: она уходит в снимке, клиент повторяет её как есть, сменить её в бою нельзя.
