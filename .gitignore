@@ -14,3 +14,4 @@ mydocs/
 # видео: временный размер кадра на время записи (tools/video/build_video.ps1)
 override.cfg
 /server/.vs/Expansion
+.vs/
