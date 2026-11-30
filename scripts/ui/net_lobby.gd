@@ -14,7 +14,7 @@ var team_choices: Dictionary = {}  # id игрока -> команда; без �
 var level_file: LevelData = null
 var level: LevelData = null  # карта комнаты
 var slots: Array[Dictionary] = []
-## В браузере — «хост:порт» страницы: подключаемся к серверу, который раздал игру.
+## В браузере — адрес страницы «http(s)://хост[:порт]»: подключаемся к серверу, который раздал игру.
 var page_address: String = ""
 
 var connect_view: VBoxContainer
@@ -216,7 +216,7 @@ func _build_connect() -> void:
 	name_edit.max_length = 24
 	field(grid, "Имя игрока", name_edit)
 	address_edit.text = SettingsService.last_server
-	address_edit.placeholder_text = "192.168.1.10 или 192.168.1.10:5080"
+	address_edit.placeholder_text = "192.168.1.10, 192.168.1.10:5080 или https://адрес"
 	address_edit.text_submitted.connect(connect_to_server.unbind(1))
 	field(grid, "Адрес сервера", address_edit)
 	var heading := Label.new()
@@ -229,7 +229,7 @@ func _build_connect() -> void:
 	connect_view.add_child(beacon_label)
 	if web:
 		if page_address.is_empty():
-			page_address = str(JavaScriptBridge.eval("location.hostname + ':' + (location.port || '80')"))
+			page_address = str(JavaScriptBridge.eval("location.protocol + '//' + location.host"))
 		address_edit.text = page_address
 		address_edit.editable = false
 		for node: Control in [heading, server_list, beacon_label]:

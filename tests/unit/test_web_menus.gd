@@ -56,6 +56,14 @@ func test_lobby_in_web_uses_page_server_without_udp() -> void:
 	assert_eq((lobby.get("source_option") as OptionButton).item_count, 1, "файла уровня в браузере нет")
 
 
+func test_lobby_in_web_over_https_uses_wss() -> void:
+	MenuScreen.web = true
+	var lobby := open("res://scenes/menus/net/NetLobby.tscn", "https://game.example")
+	var address: LineEdit = lobby.get("address_edit")
+	assert_eq(address.text, "https://game.example")
+	assert_eq(NetSession.hub_url(address.text), "wss://game.example:443/game")
+
+
 func test_lobby_on_desktop_listens_udp() -> void:
 	MenuScreen.web = false
 	var lobby := open("res://scenes/menus/net/NetLobby.tscn")

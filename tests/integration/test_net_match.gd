@@ -377,7 +377,7 @@ func test_assign_slots() -> void:
 func test_hub_url() -> void:
 	assert_eq(NetSession.hub_url(" 192.168.1.5 "), "ws://192.168.1.5:5080/game")
 	assert_eq(NetSession.hub_url("host.local:6000"), "ws://host.local:6000/game")
-	for bad: String in ["", ":5080", "a:0", "a:70000", "a:b", "a/b", "a b", "ws://a"]:
+	for bad: String in ["", ":5080", "a:0", "a:70000", "a:b", "a/b", "a b", "ws://"]:
 		assert_eq(NetSession.hub_url(bad), "", bad)
 
 

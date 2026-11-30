@@ -44,9 +44,187 @@ pwsh tools/build_web.ps1
 
 ## Сеть
 
-В браузере «Сеть» подключается к серверу, с которого открыта страница: адрес подставлен и не меняется,
+В браузере «Сеть» подключается к серверу, с которого открыта страница: адрес подставлен и не меняется
+(страница по `http://` — соединение `ws://`, по `https://` — `wss://`),
 поиск серверов по UDP скрыт (браузер не умеет UDP). Браузерные и настольные игроки играют в одних
 комнатах.
+
+## Публикация в интернете по HTTPS
+
+```
+браузер ──https/wss──▶ обратный прокси (сертификат, порт 443) ──http/ws──▶ Expansion.Server (порт 5080)
+```
+
+Сам сервер про HTTPS не знает и остаётся на HTTP 5080; шифрует прокси. От прокси нужно:
+
+- сертификат на имя сайта, которому доверяют браузеры (от публичного удостоверяющего центра);
+- передавать на сервер все пути: `/` — страница игры, `/game` — хаб;
+- пропускать WebSocket на `/game` (заголовки `Upgrade`/`Connection`). Без этого страница откроется, а
+  «Сеть» не подключится;
+- не рвать молчащее соединение раньше чем через 30 с: клиент и сервер шлют ping каждые 15 с.
+
+Игра должна лежать в корне сайта: `https://game.example.com/`, а не `https://example.com/game1/` — хаб
+всегда ищется по пути `/game`. Ниже `game.example.com` — заглушка, подставьте свой поддомен.
+
+Шаги — для Windows, прокси — YARP на .NET 10 (сквозная проверка сделана именно с ним). Команды с правами
+администратора — в PowerShell.
+
+### 1. DNS и брандмауэр
+
+1. В DNS домена создайте запись A: `game.example.com` → внешний IP сервера. Сервер за роутером — пробросьте
+   на него TCP 80 и 443.
+2. Откройте 80 (нужен только для выпуска и продления сертификата) и 443; 5080 снаружи закройте. Прокси ходит
+   на 5080 через `127.0.0.1`, запрет его не касается:
+
+```powershell
+New-NetFirewallRule -DisplayName 'Expansion HTTPS' -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
+```
+
+```powershell
+New-NetFirewallRule -DisplayName 'Expansion 5080 закрыт' -Direction Inbound -Protocol TCP -LocalPort 5080 -Action Block
+```
+
+Если при запуске Windows спросит про доступ `Expansion.Server.exe` к сети — откажите.
+
+### 2. Прокси
+
+На машине с .NET SDK 10 создайте папку из трёх файлов.
+
+`proxy.csproj`:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+  </ItemGroup>
+</Project>
+```
+
+`Program.cs`:
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+var app = builder.Build();
+app.MapReverseProxy();
+app.Run();
+```
+
+`appsettings.json`:
+
+```json
+{
+  "Kestrel": {
+    "Endpoints": {
+      "Https": {
+        "Url": "https://*:443",
+        "Certificate": { "Path": "cert.pem", "KeyPath": "key.pem" }
+      }
+    }
+  },
+  "ReverseProxy": {
+    "Routes": {
+      "game": { "ClusterId": "expansion", "Match": { "Path": "{**all}" } }
+    },
+    "Clusters": {
+      "expansion": { "Destinations": { "main": { "Address": "http://127.0.0.1:5080/" } } }
+    }
+  }
+}
+```
+
+WebSocket YARP пропускает без настройки. Соберите (на сервере .NET не понадобится) и скопируйте содержимое
+получившейся папки на сервер в `C:\Expansion\proxy`:
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained -o ..\proxy_out
+```
+
+Порт 443 должен быть свободен (его может занимать IIS).
+
+### 3. Сертификат
+
+YARP сертификат сам не получает — берёт готовый. Выпустите его ACME-клиентом для Windows, который умеет
+сохранять PEM и продлевать сам, на имя `game.example.com`; проверка HTTP-01 идёт через порт 80. Положите в
+`C:\Expansion\proxy` файлы `cert.pem` (сертификат с цепочкой) и `key.pem` (ключ без пароля) — или укажите пути
+к ним в `appsettings.json`. Заменённые при продлении файлы прокси подхватывает без перезапуска.
+
+`key.pem` — секрет: оставьте доступ администраторам, SYSTEM и учётной записи прокси (LOCAL SERVICE):
+
+```powershell
+icacls C:\Expansion\proxy\key.pem /inheritance:r /grant '*S-1-5-32-544:F' '*S-1-5-18:F' '*S-1-5-19:R'
+```
+
+### 4. Запуск после перезагрузки
+
+Папка сервера: `C:\Expansion\Expansion.Server.exe`, рядом `wwwroot`. Обе программы запускает планировщик
+заданий при старте Windows, без входа пользователя, от ограниченной учётной записи LOCAL SERVICE
+(`--no-beacon` выключает рассылку по локальной сети, в интернете она не нужна):
+
+```powershell
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$account = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCAL SERVICE' -LogonType ServiceAccount
+$start = New-ScheduledTaskTrigger -AtStartup
+$server = New-ScheduledTaskAction -Execute 'C:\Expansion\Expansion.Server.exe' -Argument '--no-beacon' -WorkingDirectory 'C:\Expansion'
+$proxy = New-ScheduledTaskAction -Execute 'C:\Expansion\proxy\proxy.exe' -WorkingDirectory 'C:\Expansion\proxy'
+Register-ScheduledTask -TaskName 'Expansion Server' -Action $server -Trigger $start -Principal $account -Settings $settings
+Register-ScheduledTask -TaskName 'Expansion Proxy' -Action $proxy -Trigger $start -Principal $account -Settings $settings
+```
+
+Запустить сразу, не перезагружаясь:
+
+```powershell
+Start-ScheduledTask -TaskName 'Expansion Server'; Start-ScheduledTask -TaskName 'Expansion Proxy'
+```
+
+`-ExecutionTimeLimit ([TimeSpan]::Zero)` обязателен: по умолчанию планировщик останавливает задание через
+трое суток. Откройте `https://game.example.com/` с другого компьютера и создайте комнату в «Сети».
+
+### 5. Обновление игры
+
+Соберите `tools/build_web.ps1` и замените содержимое `wwwroot`; сервер и прокси не останавливайте, идущие
+партии не прервутся:
+
+```powershell
+robocopy build\wwwroot C:\Expansion\wwwroot /MIR
+```
+
+Игроки получат новую версию, перезагрузив страницу. Обновить сам сервер — остановить задание
+(`Stop-ScheduledTask -TaskName 'Expansion Server'`, партии оборвутся), заменить exe, запустить снова.
+
+### Что вводить в настольном клиенте
+
+| В поле «Адрес сервера» | Куда подключится |
+|---|---|
+| `https://game.example.com` или `wss://game.example.com` | `wss://`, порт 443 |
+| `https://game.example.com:8443` | `wss://`, порт 8443 |
+| `http://адрес` или `ws://адрес` | `ws://`, порт 80 |
+| `192.168.1.10` | `ws://`, порт 5080 — как раньше |
+| `192.168.1.10:6000` | `ws://`, порт 6000 — как раньше |
+
+Без `https://` или `wss://` клиент шифровать не станет, даже если указан порт 443. Завершающий «/» можно
+оставить; путь, логин и адрес IPv6 не принимаются. Список «Серверы в локальной сети» находит только серверы
+своей сети.
+
+### Ограничения
+
+- **`http://` не перенаправляется** на `https://`: порт 80 оставлен ACME-клиенту. Давайте игрокам ссылку
+  целиком, с `https://`.
+- **Статический хостинг** (папка `wwwroot` без `Expansion.Server`) даёт только одиночные режимы: «Сеть»
+  ищет хаб на том же адресе, что и страница, и не подключится.
+- **Сохранения привязаны к адресу сайта**: прогресс с `http://192.168.1.10:5080` на `https://game.example.com`
+  не переедет, у другого домена или порта — свои сохранения.
+- **Самоподписанный сертификат** годится только для проверки: браузер предупредит, а настольный клиент
+  откажет — «Не удалось подключиться к серверу». Обходить проверку клиент не умеет.
+- **Паролей и учётных записей нет**: кто знает адрес, тот видит список комнат и может войти. Нужно закрыть
+  доступ — средствами прокси, но учтите: настольный клиент логин и пароль прокси передать не может.
+- **Экземпляр сервера — один**: комнаты живут в его памяти, за балансировщиком на несколько экземпляров
+  игроки друг друга не увидят; перезапуск сервера обрывает партии.
+- Партию считает компьютер хоста: закрыл вкладку или потерял связь — партия закончилась для всех.
 
 ## Что в браузере иначе
 
@@ -80,5 +258,21 @@ Chromium 158 (Playwright), сервер `--port 5090 --no-beacon` на Windows 1
 доходит до боя и играется в обе стороны; бой на 200 звёздах с 6 сторонами без тумана — 55 кадров/с при
 потолке браузера в этой среде 55,4 (пустая страница), худший кадр 20 мс. Загрузка измерена с того же
 компьютера; по сети 100 Мбит/с 46 МБ идут около 4 с.
+
+HTTPS (2026-11-30): Chromium (Playwright, ошибки сертификата отключены), YARP 2.3.0 с самоподписанным
+сертификатом на портах 443 и 8443 перед сервером `--port 5097`, один компьютер:
+
+| Страница | Соединение | «Сеть», комната | Ошибки в консоли |
+|---|---|---|---|
+| `https://game.example.com/` (имя сопоставлено с 127.0.0.1 в браузере) | `wss://game.example.com/game` | да | нет |
+| `https://localhost/` | `wss://localhost/game` | да | нет |
+| `https://localhost:8443/` | `wss://localhost:8443/game` | да | нет |
+| `http://localhost:5097/` | `ws://localhost:5097/game` | да | нет |
+| `http://192.168.1.210:5097/` | `ws://192.168.1.210:5097/game` | да | нет |
+
+Бой двух браузеров через прокси начинается, гость получает снимки партии. Настольный клиент через тот же
+прокси: комната создаётся, если сертификат доверенный; самоподписанный отвергается. Не проверено: настоящий
+домен с публичным сертификатом и его выпуск, регистрация заданий планировщика и правил брандмауэра,
+перезагрузка сервера, партия через прокси до победы, другие прокси.
 
 Скриншоты — [docs/shots/web/](shots/web/).
