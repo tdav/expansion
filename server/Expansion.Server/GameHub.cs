@@ -1,3 +1,4 @@
+﻿using Expansion.Server.Models;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Expansion.Server;

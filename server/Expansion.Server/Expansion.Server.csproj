@@ -16,11 +16,9 @@
     </PropertyGroup>
     <ItemGroup Condition="'$(WebBuildDir)' != '$(WebPublishTarget)'">
       <WebBuildFile Include="$(WebBuildDir)**" />
-      <ResolvedFileToPublish Include="@(WebBuildFile)" RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
-                             CopyToPublishDirectory="Always" ExcludeFromSingleFile="true" />
+      <ResolvedFileToPublish Include="@(WebBuildFile)" RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="Always" ExcludeFromSingleFile="true" />
     </ItemGroup>
-    <Warning Condition="'$(WebBuildDir)' != '$(WebPublishTarget)' and !Exists('$(WebBuildDir)index.html')"
-             Text="Веб-версия игры не попала в публикацию: нет $(WebBuildDir)index.html. Соберите её: pwsh tools/build_web.ps1" />
+    <Warning Condition="'$(WebBuildDir)' != '$(WebPublishTarget)' and !Exists('$(WebBuildDir)index.html')" Text="Веб-версия игры не попала в публикацию: нет $(WebBuildDir)index.html. Соберите её: pwsh tools/build_web.ps1" />
   </Target>
 
 </Project>

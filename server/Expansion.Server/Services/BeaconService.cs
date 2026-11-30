@@ -1,8 +1,9 @@
+﻿using Expansion.Server.Models;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 
-namespace Expansion.Server;
+namespace Expansion.Server.Services;
 
 /// <summary>Раз в секунду объявляет сервер в локальной сети UDP-маячком.</summary>
 public sealed class BeaconService(ServerOptions options, ILogger<BeaconService> logger) : BackgroundService

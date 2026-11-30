@@ -3,7 +3,7 @@
 <Project>
   <PropertyGroup>
     <_PublishTargetUrl>C:\Works_Games\expansion\server\Expansion.Server\bin\Release\net10.0\publish\</_PublishTargetUrl>
-    <History>True|2026-11-30T09:31:14.7044923Z||;</History>
+    <History>True|2026-11-30T09:55:55.0766575Z||;True|2026-11-30T14:31:14.7044923+05:00||;</History>
     <LastFailureDetails />
   </PropertyGroup>
 </Project>

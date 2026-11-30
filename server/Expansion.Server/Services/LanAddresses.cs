@@ -1,12 +1,9 @@
+﻿using Expansion.Server.Models;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
-namespace Expansion.Server;
-
-/// <summary>IPv4-адрес активного интерфейса и широковещательный адрес его подсети.</summary>
-public sealed record LanAddress(
-    string Interface, IPAddress Address, IPAddress Broadcast, string Description, bool HasGateway);
+namespace Expansion.Server.Services;
 
 public static class LanAddresses
 {
