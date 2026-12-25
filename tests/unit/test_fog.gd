@@ -177,10 +177,16 @@ func test_explored_growth_does_not_move_camera() -> void:
 		var view_zoom := camera.target_zoom
 		var view_position := camera.target_position
 		var limits := camera.bounds
+		var start_position := camera.position
+		var start_zoom := camera.zoom
 		game.sim.stars[1 + touch * 2].owner = 1
 		game.refresh_views(0.1)
+		var still := true  # без ввода ни одного кадра со сдвигом камеры или фона
 		for i: int in 240:
 			camera._process(1.0 / 60.0)
+			still = still and camera.position == start_position and camera.zoom == start_zoom \
+					and game.background.scroll == start_position
+		assert_true(still, "камера и фон стоят каждый кадр")
 		assert_gt(camera.bounds.size.x, limits.size.x, "пределы панорамы растут")
 		assert_eq(camera.target_zoom, view_zoom, "масштаб тот же")
 		assert_eq(camera.target_position, view_position, "положение то же")

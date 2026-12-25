@@ -471,16 +471,15 @@ func _draw_effect(effect: Dictionary, px: float) -> void:
 	else:
 		var k := (clock - float(effect.start)) / REPELLED_TIME
 		var squeeze := clampf(k / 0.45, 0.0, 1.0)
-		var shake := sin(clock * 70.0) * 3.0 * px * clampf(1.0 - absf(k - 0.5) * 4.0, 0.0, 1.0)
-		var center := p + Vector2(shake, 0.0)
+		# без дрожи: кольцо сжимается и вспыхивает на месте
 		if squeeze < 1.0:
-			fx.draw_arc(center, lerpf(r * 4.0, r * 1.3, squeeze * squeeze), 0.0, TAU, 48, Color(color, 0.9), 3.0 * px, true)
+			fx.draw_arc(p, lerpf(r * 4.0, r * 1.3, squeeze * squeeze), 0.0, TAU, 48, Color(color, 0.9), 3.0 * px, true)
 		else:
 			var burst := clampf((k - 0.45) / 0.55, 0.0, 1.0)
-			fx.draw_arc(center, r * (1.3 + burst * 0.9), 0.0, TAU, 48, Color(Color.WHITE, 1.0 - burst),
+			fx.draw_arc(p, r * (1.3 + burst * 0.9), 0.0, TAU, 48, Color(Color.WHITE, 1.0 - burst),
 					lerpf(5.0, 1.0, burst) * px, true)
 			var size := r * 3.0
-			fx.draw_texture_rect(glow, Rect2(center - Vector2.ONE * size, Vector2.ONE * size * 2.0), false,
+			fx.draw_texture_rect(glow, Rect2(p - Vector2.ONE * size, Vector2.ONE * size * 2.0), false,
 					Color(Color.WHITE, 0.6 * (1.0 - burst)))
 		_draw_caption(p, "Отбито", UiTheme.DANGER.lightened(0.25), k, px)
 
