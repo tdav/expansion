@@ -38,11 +38,6 @@ func handle(event: InputEvent) -> bool:
 			dragging = true
 		hovered = _star_under(mouse_pos)
 		return false
-	if event.is_action_pressed(&"toggle_fullscreen"):
-		SettingsService.fullscreen = not SettingsService.fullscreen
-		SettingsService.apply()
-		SettingsService.save()
-		return true
 	if event.is_action_pressed(&"camera_home"):
 		camera.fly_to_fit()
 		return true

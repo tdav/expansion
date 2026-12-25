@@ -1,6 +1,10 @@
 extends Node
 ## Настройки (автолоад SettingsService), файл user://settings.cfg.
 ## Меняете поле — вызовите apply() (звук и окно) и save().
+## Полный экран переключает и сам Godot (действие ui_toggle_fullscreen: Alt+Enter, F11), и браузер (Esc):
+## поле fullscreen и файл догоняют окно, флажок настроек слушает fullscreen_changed.
+
+signal fullscreen_changed(on: bool)
 
 const SECTION := "settings"
 const UI_SCALE_MIN := 1.0
@@ -42,8 +46,33 @@ var game_speed: int = Balance.GAME_SPEED_DEFAULT:
 
 
 func _ready() -> void:
+	# Alt+Enter и F11 гасим и на паузе
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_settings()
 	apply()
+	# в headless окна нет: сверка с ним затёрла бы сохранённый режим игрока
+	if DisplayServer.get_name() != "headless":
+		get_tree().root.size_changed.connect(_on_window_resized)
+
+
+## Window переключил режим ещё до раздачи события. Дальше его не пускаем: Alt+Enter был бы и Enter
+## («Заново» на итоге партии).
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_toggle_fullscreen"):
+		get_viewport().set_input_as_handled()
+
+
+func window_is_fullscreen() -> bool:
+	var mode := get_tree().root.mode
+	return mode == Window.MODE_FULLSCREEN or mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+
+
+func _on_window_resized() -> void:
+	var is_full := window_is_fullscreen()
+	if is_full != fullscreen:
+		fullscreen = is_full
+		save()
+		fullscreen_changed.emit(is_full)
 
 
 ## Отсутствующие и неверного типа значения остаются по умолчанию.
@@ -72,10 +101,9 @@ func apply() -> void:
 	AudioService.set_bus_volume_db(&"Master", linear_to_db(maxf(master_volume, 0.0001)))
 	AudioService.set_bus_volume_db(&"Music", linear_to_db(maxf(music_volume, 0.0001)))
 	AudioService.set_bus_volume_db(&"SFX", linear_to_db(maxf(sfx_volume, 0.0001)))
-	var mode := DisplayServer.window_get_mode()
-	var is_full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
-	# Развёрнутое окно без необходимости не трогаем.
-	if fullscreen != is_full:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	# Развёрнутое окно без необходимости не трогаем. Режим — через Window: встроенный переключатель
+	# смотрит на его поле mode, а не на DisplayServer.
+	if fullscreen != window_is_fullscreen():
+		get_tree().root.mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	get_tree().root.content_scale_factor = ui_scale

@@ -37,6 +37,8 @@ func build() -> void:
 		var check := CheckButton.new()
 		check.button_pressed = SettingsService.get(spec[0])
 		check.toggled.connect(change.bind(spec[0]))
+		if spec[0] == "fullscreen":
+			SettingsService.fullscreen_changed.connect(check.set_pressed_no_signal)
 		field(grid, spec[1], check)
 		check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
