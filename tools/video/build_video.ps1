@@ -69,7 +69,7 @@ foreach ($id in $todo) {
 	Remove-Item -LiteralPath $avi, $log -ErrorAction SilentlyContinue
 	Write-Host "запись сцены $id"
 	$process = Start-Process -FilePath $godot -PassThru -WindowStyle Minimized -RedirectStandardOutput $log `
-		-RedirectStandardError "$log.err" -ArgumentList '--path', "`"$root`"", '--fixed-fps', "$fps", '--write-movie', "`"$avi`"", '-s', 'tools/run_node.gd', '--', "res://tools/video/scenes/$id.gd"
+		-RedirectStandardError "$log.err" -ArgumentList '--audio-driver', 'Dummy', '--path', "`"$root`"", '--fixed-fps', "$fps", '--write-movie', "`"$avi`"", '-s', 'tools/run_node.gd', '--', "res://tools/video/scenes/$id.gd"
 	if (-not $process.WaitForExit(900000)) { Stop-Process -Id $process.Id -Force; throw "$id завис" }
 	$output = "$(Get-Content -LiteralPath $log -Raw -Encoding utf8)`n$(Get-Content -LiteralPath "$log.err" -Raw -Encoding utf8)"
 	# принудительный выход обрывает музыку, и Godot пишет о ресурсах «still in use at exit»

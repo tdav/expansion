@@ -108,22 +108,18 @@ foreach ($program in $programs) {
 	}
 	Write-Host ($output -split "`n" | Where-Object { $_ -match '^PACK main' })
 
-	# Запуск с окном за пределами экрана (не мешает работе за компьютером): 600 кадров при 60 к/с = 10 с.
+	# Запуск с окном за пределами экрана и без звука (не мешает работе за компьютером): 600 кадров при 60 к/с = 10 с.
 	$runLog = Join-Path $build "check_$($program.Exe).log"
 	Remove-Item -LiteralPath $runLog -ErrorAction SilentlyContinue
 	$timer = [System.Diagnostics.Stopwatch]::StartNew()
-	$process = Start-Process -FilePath $exe -PassThru -ArgumentList '--position', '6000,4000', '--max-fps', '60', '--quit-after', '600', '--log-file', "`"$runLog`""
+	$process = Start-Process -FilePath $exe -PassThru -ArgumentList '--audio-driver', 'Dummy', '--position', '6000,4000', '--max-fps', '60', '--quit-after', '600', '--log-file', "`"$runLog`""
 	if (-not $process.WaitForExit(60000)) { Stop-Process -Id $process.Id -Force; throw "$($program.Exe) завис" }
 	$seconds = $timer.Elapsed.TotalSeconds
 	$text = Get-Content -LiteralPath $runLog -Raw -Encoding utf8
 	Add-Content -LiteralPath $log -Value "=== run $($program.Exe) (exit $($process.ExitCode), $seconds с)`n$text" -Encoding utf8
 	# Принудительный выход по --quit-after обрывает играющую музыку меню, и Godot пишет о ресурсах
-	# «still in use at exit». Вторая допустимая пара ERROR — на машине нет активного устройства вывода
-	# звука (наушники и мониторы отключены), и Godot уходит на фиктивный драйвер. Остальные ERROR — провал.
+	# «still in use at exit» — это допустимо. Остальные ERROR — провал.
 	$checked = $text -replace '(?m)^ERROR: \d+ resources still in use at exit.*$', ''
-	if ($text -match 'All audio drivers failed') {
-		$checked = $checked -replace '(?m)^ERROR: (WASAPI: init_output_device error|Condition "hr != \(\(HRESULT\)0x00000000\)" is true\. Returning: ERR_CANT_OPEN)\.?\r?\n\s+at: (init|audio_device_init) \(drivers/wasapi/.*$', ''
-	}
 	if ($process.ExitCode -ne 0 -or $seconds -lt 9 -or $checked -match $errorPattern) {
 		Write-Host $text; throw "$($program.Exe): ошибка запуска (exit $($process.ExitCode), $([math]::Round($seconds, 1)) с)"
 	}
