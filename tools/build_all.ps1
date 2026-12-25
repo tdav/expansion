@@ -4,9 +4,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$godot = $env:GODOT
-if (-not $godot) { $godot = 'D:\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' }
-if (-not (Test-Path -LiteralPath $godot)) { throw "Godot не найден: $godot (задайте переменную окружения GODOT)" }
+. (Join-Path $PSScriptRoot 'godot.ps1')
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $build = Join-Path $root 'build'
@@ -46,13 +44,11 @@ if ($exitedEarly -or $text -notmatch '\d+\.\d+\.\d+\.\d+:5093' -or $text -match 
 Write-Host 'ok    сервер'
 
 # --- 2. Игра и MapGen ---
-$templates = Join-Path $env:APPDATA 'Godot\export_templates\4.7.2.stable\windows_release_x86_64.exe'
+$templates = Join-Path $GodotTemplates 'windows_release_x86_64.exe'
 if (-not (Test-Path -LiteralPath $templates)) {
-	throw "Нет шаблонов экспорта Godot 4.7.2 ($templates). Скачайте с godotengine.org архив export templates для 4.7.2 standard и установите: Editor -> Manage Export Templates -> Install from File."
+	throw "Нет шаблонов экспорта Godot $GodotVersion ($templates). Скачайте с godotengine.org архив export templates для $GodotVersion standard и установите: Editor -> Manage Export Templates -> Install from File."
 }
 
-# Первый импорт чистой копии падает в Godot 4.7.2, поэтому прогреваем кеш без проверки.
-if (-not (Test-Path (Join-Path $root '.godot'))) { & $godot --headless --path $root --import 2>&1 | Out-Null }
 $output = (& $godot --headless --path $root --import 2>&1 | Out-String)
 Add-Content -LiteralPath $log -Value "=== import (exit $LASTEXITCODE)`n$output" -Encoding utf8
 if ($LASTEXITCODE -ne 0) { Write-Host $output; throw 'импорт не удался' }
@@ -112,11 +108,11 @@ foreach ($program in $programs) {
 	}
 	Write-Host ($output -split "`n" | Where-Object { $_ -match '^PACK main' })
 
-	# Запуск с окном: 600 кадров при 60 к/с = 10 с.
+	# Запуск с окном за пределами экрана (не мешает работе за компьютером): 600 кадров при 60 к/с = 10 с.
 	$runLog = Join-Path $build "check_$($program.Exe).log"
 	Remove-Item -LiteralPath $runLog -ErrorAction SilentlyContinue
 	$timer = [System.Diagnostics.Stopwatch]::StartNew()
-	$process = Start-Process -FilePath $exe -PassThru -ArgumentList '--max-fps', '60', '--quit-after', '600', '--log-file', "`"$runLog`""
+	$process = Start-Process -FilePath $exe -PassThru -ArgumentList '--position', '6000,4000', '--max-fps', '60', '--quit-after', '600', '--log-file', "`"$runLog`""
 	if (-not $process.WaitForExit(60000)) { Stop-Process -Id $process.Id -Force; throw "$($program.Exe) завис" }
 	$seconds = $timer.Elapsed.TotalSeconds
 	$text = Get-Content -LiteralPath $runLog -Raw -Encoding utf8

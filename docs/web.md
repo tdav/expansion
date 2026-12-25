@@ -11,7 +11,7 @@ pwsh tools/build_web.ps1
 ```
 
 Результат — папка `build/wwwroot/` (около 46 МБ: `index.html`, `index.js`, `index.wasm`, `index.pck` и
-мелочь, плюс 32 МБ сжатых копий `.br` и `.gz`). Нужны шаблоны экспорта Godot 4.7.2 (`web_nothreads_release.zip`). Сборка без потоков: сборке с
+мелочь, плюс 32 МБ сжатых копий `.br` и `.gz`). Нужны шаблоны экспорта Godot 4.8 (`web_nothreads_release.zip`). Сборка без потоков: сборке с
 потоками нужен защищённый контекст (HTTPS или `localhost`), а сервер дома работает по HTTP.
 
 ## Установка

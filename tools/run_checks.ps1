@@ -4,12 +4,7 @@
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$godot = $env:GODOT
-if (-not $godot) { $godot = 'D:\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' }
-if (-not (Test-Path -LiteralPath $godot)) {
-	Write-Host "Godot не найден: $godot (задайте переменную окружения GODOT)"
-	exit 1
-}
+. (Join-Path $PSScriptRoot 'godot.ps1')
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $build = Join-Path $root 'build'
@@ -35,13 +30,6 @@ $steps += @{ Name = 'check_scripts'; Args = @('--quit-after', '600', '-s', 'tool
 $steps += @{ Name = 'gut'; Args = @('-s', 'addons/gut/gut_cmdln.gd', '-gdir=res://tests', '-ginclude_subdirs', '-gexit') }
 $steps += @{ Name = 'bot_run'; Args = @('--quit-after', '600', '-s', 'tools/bot_run.gd'); Marker = 'BOT RUN OK' }
 $steps += @{ Name = 'conquest_bot'; Args = @('--quit-after', '600', '-s', 'tools/run_node.gd', '--', 'res://tools/conquest_bot.gd'); Marker = 'CONQUEST BOT OK' }
-
-# Самый первый импорт чистой копии падает в Godot 4.7.2 (signal 11: шрифты GUT
-# запрашиваются раньше, чем импортированы), поэтому прогреваем кеш без проверки.
-if (-not (Test-Path (Join-Path $root '.godot'))) {
-	Write-Host 'прогрев: первый импорт'
-	& $godot --headless --path $root --import 2>&1 | Out-Null
-}
 
 foreach ($step in $steps) {
 	$stepArgs = @('--headless', '--path', $root) + $step.Args

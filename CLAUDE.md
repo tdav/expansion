@@ -9,12 +9,12 @@
 - `pwsh tools/run_checks.ps1` — импорт, `--check-only` всех `.gd`, GUT, бот-прогон; лог `build/run_checks.log`.
 - Трогал `server/` — ещё `dotnet test server`.
 - Скриншот (с рендером, не headless): `& $env:GODOT --path . -s tools/screenshot.gd -- res://<сцена> <out.png>`.
-- Godot: `$env:GODOT`, по умолчанию `D:\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe` (в PATH нет).
+- Godot: `$env:GODOT`, по умолчанию `D:\Downloads\Godot_v4.8-stable_win64.exe\Godot_v4.8-stable_win64_console.exe` (в PATH нет). Версия и путь для скриптов — `tools/godot.ps1`.
 - Godot часто выходит с кодом 0 после `SCRIPT ERROR` — всегда смотри лог.
 
 ## GDScript
 
-- Godot 4.7.2, типы везде (`untyped_declaration` = ошибка), отступы табами.
+- Godot 4.8, типы везде (`untyped_declaration` = ошибка), отступы табами.
 - Узлы создаются в коде, `.tscn` минимальные. Не править руками `uid=`, `.import`, `.godot/`.
 - После новых файлов — `--import` и коммит `*.uid`.
 - Ядро `scripts/core/*` — `RefCounted`, без `Node`/`SceneTree`; случайность только через seed.
