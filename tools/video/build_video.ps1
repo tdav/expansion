@@ -14,12 +14,11 @@ $tempo = 1.12 # темп речи
 $fps = 15
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$godot = $env:GODOT
-if (-not $godot) { $godot = 'D:\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' }
+. (Join-Path $PSScriptRoot '../godot.ps1')
 $ffmpeg = if ($env:FFMPEG) { $env:FFMPEG } else { 'D:/Install/FFMpeg/ffmpeg' }
 $ffprobe = Join-Path (Split-Path $ffmpeg) 'ffprobe'
 $python = Join-Path $PSScriptRoot '.venv/Scripts/python.exe'
-foreach ($need in $godot, $python, (Join-Path $PSScriptRoot 'models/v5_6_ru.pt')) {
+foreach ($need in $python, (Join-Path $PSScriptRoot 'models/v5_6_ru.pt')) {
 	if (-not (Test-Path -LiteralPath $need)) { throw "Не найдено: $need (см. tools/video/README.md)" }
 }
 
@@ -39,8 +38,6 @@ if ($unknown) { throw "нет таких глав: $($unknown -join ', ')" }
 $todo = if ($Only) { $ids | Where-Object { $Only -contains $_ } } else { $ids }
 
 if ($todo) {
-	# первый импорт чистой копии падает в Godot 4.7.2, поэтому прогреваем кеш без проверки
-	if (-not (Test-Path (Join-Path $root '.godot'))) { & $godot --headless --path $root --import 2>&1 | Out-Null }
 	$import = (& $godot --headless --path $root --import 2>&1 | Out-String)
 	Set-Content -LiteralPath (Join-Path $out 'logs/import.log') -Value $import -Encoding utf8
 	if ($LASTEXITCODE -ne 0) { Write-Host $import; throw 'импорт не удался' }
@@ -72,7 +69,7 @@ foreach ($id in $todo) {
 	Remove-Item -LiteralPath $avi, $log -ErrorAction SilentlyContinue
 	Write-Host "запись сцены $id"
 	$process = Start-Process -FilePath $godot -PassThru -WindowStyle Minimized -RedirectStandardOutput $log `
-		-RedirectStandardError "$log.err" -ArgumentList '--path', "`"$root`"", '--fixed-fps', "$fps", '--write-movie', "`"$avi`"", '-s', 'tools/run_node.gd', '--', "res://tools/video/scenes/$id.gd"
+		-RedirectStandardError "$log.err" -ArgumentList '--audio-driver', 'Dummy', '--path', "`"$root`"", '--fixed-fps', "$fps", '--write-movie', "`"$avi`"", '-s', 'tools/run_node.gd', '--', "res://tools/video/scenes/$id.gd"
 	if (-not $process.WaitForExit(900000)) { Stop-Process -Id $process.Id -Force; throw "$id завис" }
 	$output = "$(Get-Content -LiteralPath $log -Raw -Encoding utf8)`n$(Get-Content -LiteralPath "$log.err" -Raw -Encoding utf8)"
 	# принудительный выход обрывает музыку, и Godot пишет о ресурсах «still in use at exit»

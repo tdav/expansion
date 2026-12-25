@@ -6,12 +6,10 @@ $PSNativeCommandUseErrorActionPreference = $false
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$godot = $env:GODOT
-if (-not $godot) { $godot = 'D:\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' }
-if (-not (Test-Path -LiteralPath $godot)) { throw "Godot не найден: $godot (задайте переменную окружения GODOT)" }
-$template = Join-Path $env:APPDATA 'Godot\export_templates\4.7.2.stable\macos.zip'
+. (Join-Path $PSScriptRoot 'godot.ps1')
+$template = Join-Path $GodotTemplates 'macos.zip'
 if (-not (Test-Path -LiteralPath $template)) {
-	throw "Нет шаблона экспорта macOS ($template). Возьмите templates/macos.zip из официального Godot_v4.7.2-stable_export_templates.tpz."
+	throw "Нет шаблона экспорта macOS ($template). Возьмите templates/macos.zip из официального Godot_v$($GodotVersion)-stable_export_templates.tpz."
 }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -77,7 +75,6 @@ try {
 Write-Host "ok    сервер ($summary)"
 
 # --- 2. Игра и MapGen ---
-if (-not (Test-Path (Join-Path $root '.godot'))) { & $godot --headless --path $root --import 2>&1 | Out-Null }
 $output = (& $godot --headless --path $root --import 2>&1 | Out-String)
 Add-Content -LiteralPath $log -Value "=== import (exit $LASTEXITCODE)`n$output" -Encoding utf8
 if ($LASTEXITCODE -ne 0) { Write-Host $output; throw 'импорт не удался' }

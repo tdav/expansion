@@ -85,6 +85,13 @@ func _init(owner_game: Game) -> void:
 	box.add_child(head)
 	title_label = _label(head, game.level.name)
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Длинное название сначала мельчает до кегля подписей, только потом обрезается. Высота — по кнопке
+	# «Меню» (FILL): по своей минимальной высоте Label всегда взял бы наименьший кегль.
+	title_label.size_flags_vertical = Control.SIZE_FILL
+	title_label.resize_font_to_fit = true
+	title_label.minimum_font_size = CAPTION_SIZE
+	title_label.maximum_font_size = FONT_SIZE
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_label.mouse_filter = Control.MOUSE_FILTER_PASS  # иначе подсказка с полным названием не появится
 	title_label.tooltip_text = game.level.name

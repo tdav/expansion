@@ -4,13 +4,11 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$godot = $env:GODOT
-if (-not $godot) { $godot = 'D:\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' }
-if (-not (Test-Path -LiteralPath $godot)) { throw "Godot не найден: $godot (задайте переменную окружения GODOT)" }
+. (Join-Path $PSScriptRoot 'godot.ps1')
 
-$template = Join-Path $env:APPDATA 'Godot\export_templates\4.7.2.stable\web_nothreads_release.zip'
+$template = Join-Path $GodotTemplates 'web_nothreads_release.zip'
 if (-not (Test-Path -LiteralPath $template)) {
-	throw "Нет шаблона экспорта для веба ($template). Установите export templates Godot 4.7.2: Editor -> Manage Export Templates."
+	throw "Нет шаблона экспорта для веба ($template). Установите export templates Godot $($GodotVersion): Editor -> Manage Export Templates."
 }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -26,8 +24,6 @@ $errorPattern = '(?m)SCRIPT ERROR|Parse Error|Failed to load|^ERROR:'
 if (Test-Path -LiteralPath $web) { Remove-Item -LiteralPath $web -Recurse -Force }
 New-Item -ItemType Directory -Force $web | Out-Null
 
-# Первый импорт чистой копии падает в Godot 4.7.2, поэтому прогреваем кеш без проверки.
-if (-not (Test-Path (Join-Path $root '.godot'))) { & $godot --headless --path $root --import 2>&1 | Out-Null }
 $output = (& $godot --headless --path $root --import 2>&1 | Out-String)
 Add-Content -LiteralPath $log -Value "=== import (exit $LASTEXITCODE)`n$output" -Encoding utf8
 if ($LASTEXITCODE -ne 0) { Write-Host $output; throw 'импорт не удался' }
@@ -47,25 +43,8 @@ $page = Join-Path $web 'index.html'
 $html = Get-Content -LiteralPath $page -Raw -Encoding utf8
 if ($html -notmatch 'GODOT_THREADS_ENABLED = false') { throw 'веб-сборка собрана с потоками — нужен шаблон без потоков' }
 
-# Страница с сервера в локальной сети (http://192.168.x.x) — не защищённый контекст. Сборке без потоков
-# он не нужен, но шаблон Godot всё равно отказывается стартовать, а звук движка всегда грузит
-# AudioWorklet, которого вне защищённого контекста нет. Поэтому: проверку «Secure Context» пропускаем,
-# а addModule подменяем вечным ожиданием — звук идёт через ScriptProcessor (project.godot, *.web).
-$anchor = "const missing = Engine.getMissingFeatures({`n`t`tthreads: GODOT_THREADS_ENABLED,`n`t});"
-$html = $html -replace "`r`n", "`n"
-if (-not $html.Contains($anchor)) { throw 'index.html: не найдена проверка возможностей браузера — изменился шаблон Godot' }
-$html = $html.Replace($anchor, @'
-// Expansion: игра работает и по HTTP из локальной сети (см. tools/build_web.ps1)
-	if (!('audioWorklet' in BaseAudioContext.prototype)) {
-		Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', {
-			get: () => ({ addModule: () => new Promise(() => {}) }),
-		});
-	}
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	}).filter((feature) => !feature.startsWith('Secure Context'));
-'@.Replace("`r`n", "`n").TrimEnd())
-[System.IO.File]::WriteAllText($page, $html, [System.Text.UTF8Encoding]::new($false))
+# Страница с сервера в локальной сети (http://192.168.x.x) — не защищённый контекст. С Godot 4.8 шаблон без потоков
+# его не требует, а звук без AudioWorklet обходится сам (ScriptProcessor, project.godot, *.web): index.html не правим.
 
 $size = (Get-ChildItem -LiteralPath $web -File | Measure-Object Length -Sum).Sum / 1MB
 

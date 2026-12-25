@@ -1,6 +1,6 @@
 # Expansion
 
-*Expansion is a minimalist real-time strategy game about conquering stars (Godot 4.7.2, Russian interface only).*
+*Expansion is a minimalist real-time strategy game about conquering stars (Godot 4.8, Russian interface only).*
 
 **Expansion** — минималистичная стратегия в реальном времени про захват звёзд. Звёзды соединены маршрутами, ваши звёзды строят корабли, а корабли летят только по маршрутам. Цель — захватить все звёзды соперников.
 
@@ -51,6 +51,7 @@
 | Апгрейды | двойной щелчок по своей звезде; Q — щит, E — производство |
 | Пауза | Пробел — без меню, Esc или «Меню» на панели — с меню (скорость выбирается перед боем) |
 | Камера | колесо — масштаб, WASD — сдвиг, Home — вся карта |
+| Полный экран | F11 или Alt+Enter в любом месте игры (на macOS ещё Ctrl+Cmd+F), флажок в настройках |
 
 Время, ходы, скорость, доля отправки, игроки и соотношение сил — на одной панели справа вверху.
 
@@ -98,7 +99,7 @@ macOS: программы не нотаризованы Apple и на насто
 
 ## Сборка из исходников
 
-Нужны [Godot 4.7.2](https://godotengine.org/) (стандартная версия) с шаблонами экспорта, .NET 10 SDK и PowerShell 7. Путь к консольному Godot задаётся переменной окружения `GODOT`.
+Нужны [Godot 4.8](https://godotengine.org/) (стандартная версия) с шаблонами экспорта, .NET 10 SDK и PowerShell 7. Путь к консольному Godot задаётся переменной окружения `GODOT`; версия и путь по умолчанию — в `tools/godot.ps1`.
 
 ```powershell
 pwsh tools/build_all.ps1

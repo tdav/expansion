@@ -140,6 +140,7 @@ func _process(_delta: float) -> void:
 	var now: int = Time.get_ticks_msec()
 	if ready_state == WebSocketPeer.STATE_CLOSED:
 		# отказ в рукопожатии до нас обычно не доходит: WebSocketPeer теряет пакет, если следом сразу закрытие
+		# (GH-125237; в Godot 4.8 ещё так — тест test_oversized_frame_closes_with_reason видит текст Close не всегда)
 		match _state:
 			State.CONNECTING:
 				_drop("Не удалось подключиться к серверу")
