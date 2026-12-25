@@ -66,6 +66,9 @@ func _input(event: InputEvent) -> void:
 ## Поле Window обновляем, только когда режим уже сменился: после выхода из полного экрана через Esc
 ## браузера Alt+Enter иначе сработал бы со второго раза.
 func _process(_delta: float) -> void:
+	# свёрнутое окно — ни полный экран, ни оконный: иначе свернул и закрыл — при запуске окно
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:
+		return
 	var is_full := window_is_fullscreen()
 	if is_full != fullscreen:
 		var _refreshed := get_tree().root.mode  # геттер обновляет поле Window из DisplayServer
