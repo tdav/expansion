@@ -207,7 +207,7 @@ static func unpack(payload: Variant, limit: int) -> Dictionary:
 		FORMAT_JSON:
 			pass
 		FORMAT_DEFLATE:
-			# не decompress_dynamic: в Godot 4.7.2 он зацикливается навсегда на байтах после конца потока.
+			# не decompress_dynamic: в Godot 4.7.2 и 4.8 он зацикливается навсегда на байтах после конца потока.
 			# Здесь limit — размер буфера: «бомба» за него не выйдет, результат обрезан до настоящего
 			body = body.decompress(limit, FileAccess.COMPRESSION_DEFLATE)
 		_:

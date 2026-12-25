@@ -66,7 +66,7 @@ func test_broken_deflate_is_empty_dictionary() -> void:
 	assert_engine_error_count(broken.size())
 
 
-## decompress_dynamic на этом зависает навсегда (Godot 4.7.2) — так гость мог бы подвесить хост.
+## decompress_dynamic на этом зависает навсегда (Godot 4.7.2 и 4.8) — так гость мог бы подвесить хост.
 func test_bytes_after_deflate_stream_do_not_hang() -> void:
 	var payload := _deflated(JSON.stringify({"k": "x"}))
 	payload.append_array([1, 2, 3])
