@@ -43,25 +43,8 @@ $page = Join-Path $web 'index.html'
 $html = Get-Content -LiteralPath $page -Raw -Encoding utf8
 if ($html -notmatch 'GODOT_THREADS_ENABLED = false') { throw 'веб-сборка собрана с потоками — нужен шаблон без потоков' }
 
-# Страница с сервера в локальной сети (http://192.168.x.x) — не защищённый контекст. Сборке без потоков
-# он не нужен, но шаблон Godot всё равно отказывается стартовать, а звук движка всегда грузит
-# AudioWorklet, которого вне защищённого контекста нет. Поэтому: проверку «Secure Context» пропускаем,
-# а addModule подменяем вечным ожиданием — звук идёт через ScriptProcessor (project.godot, *.web).
-$anchor = "const missing = Engine.getMissingFeatures({`n`t`tthreads: GODOT_THREADS_ENABLED,`n`t});"
-$html = $html -replace "`r`n", "`n"
-if (-not $html.Contains($anchor)) { throw 'index.html: не найдена проверка возможностей браузера — изменился шаблон Godot' }
-$html = $html.Replace($anchor, @'
-// Expansion: игра работает и по HTTP из локальной сети (см. tools/build_web.ps1)
-	if (!('audioWorklet' in BaseAudioContext.prototype)) {
-		Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', {
-			get: () => ({ addModule: () => new Promise(() => {}) }),
-		});
-	}
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	}).filter((feature) => !feature.startsWith('Secure Context'));
-'@.Replace("`r`n", "`n").TrimEnd())
-[System.IO.File]::WriteAllText($page, $html, [System.Text.UTF8Encoding]::new($false))
+# Страница с сервера в локальной сети (http://192.168.x.x) — не защищённый контекст. С Godot 4.8 шаблон без потоков
+# его не требует, а звук без AudioWorklet обходится сам (ScriptProcessor, project.godot, *.web): index.html не правим.
 
 $size = (Get-ChildItem -LiteralPath $web -File | Measure-Object Length -Sum).Sum / 1MB
 
