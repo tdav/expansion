@@ -11,9 +11,11 @@ func _keep_local_alive() -> void:
 			star.upgrade = StarState.Upgrade.PROD
 			star.upgrade_level = Balance.UPGRADE_COST.size() - 1
 	var zoom := OS.get_environment("PERF_ZOOM").to_float()
-	if zoom > 0.0:
+	# цель камеры, а не сам zoom: иначе камера тянет масштаб обратно к target_zoom, и окно замера дрожит
+	if zoom > 0.0 and game.camera.target_zoom != zoom:
 		game.camera.user_moved = true
-		game.camera.zoom = Vector2.ONE * zoom
+		game.camera.target_zoom = zoom
+		game.camera.settle()
 
 
 func _start_game() -> void:
