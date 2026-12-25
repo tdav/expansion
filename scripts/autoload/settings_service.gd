@@ -2,7 +2,7 @@ extends Node
 ## Настройки (автолоад SettingsService), файл user://settings.cfg.
 ## Меняете поле — вызовите apply() (звук и окно) и save().
 ## Полный экран переключает и сам Godot (действие ui_toggle_fullscreen: Alt+Enter, F11), и браузер (Esc):
-## поле fullscreen и файл догоняют окно, флажок настроек слушает fullscreen_changed.
+## поле fullscreen и файл каждый кадр догоняют окно, флажок настроек слушает fullscreen_changed.
 
 signal fullscreen_changed(on: bool)
 
@@ -51,8 +51,7 @@ func _ready() -> void:
 	load_settings()
 	apply()
 	# в headless окна нет: сверка с ним затёрла бы сохранённый режим игрока
-	if DisplayServer.get_name() != "headless":
-		get_tree().root.size_changed.connect(_on_window_resized)
+	set_process(DisplayServer.get_name() != "headless")
 
 
 ## Window переключил режим ещё до раздачи события. Дальше его не пускаем: Alt+Enter был бы и Enter
@@ -62,17 +61,22 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func window_is_fullscreen() -> bool:
-	var mode := get_tree().root.mode
-	return mode == Window.MODE_FULLSCREEN or mode == Window.MODE_EXCLUSIVE_FULLSCREEN
-
-
-func _on_window_resized() -> void:
+## Сверка по DisplayServer, а не по Window.mode: геттер Window перезаписывает своё поле, а в браузере
+## режим меняется не сразу, а по событию fullscreenchange — встроенный переключатель сбился бы на шаг.
+## Поле Window обновляем, только когда режим уже сменился: после выхода из полного экрана через Esc
+## браузера Alt+Enter иначе сработал бы со второго раза.
+func _process(_delta: float) -> void:
 	var is_full := window_is_fullscreen()
 	if is_full != fullscreen:
+		var _refreshed := get_tree().root.mode  # геттер обновляет поле Window из DisplayServer
 		fullscreen = is_full
 		save()
 		fullscreen_changed.emit(is_full)
+
+
+func window_is_fullscreen() -> bool:
+	var mode := DisplayServer.window_get_mode()
+	return mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 
 
 ## Отсутствующие и неверного типа значения остаются по умолчанию.
